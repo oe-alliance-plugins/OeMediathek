@@ -24,7 +24,7 @@ from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 from .display import LcdIconSummaryMixin, displayHelper
 from .download_manager import OeMediathekDownloadManagerScreen
-from .downloader import Downloader, convert_mp4_to_ts, get_auto_convert, get_content_length, get_debug_logging, get_download_extra_info_label, get_download_quality, get_download_quality_label, get_download_subfolder, get_force_exteplayer, get_live_tv_background, get_save_dir, get_serviceapp_autoconfigure, get_stream_quality, get_stream_quality_label, get_tile_wrap_lr, set_auto_convert, set_debug_logging, set_download_extra_info, set_download_quality, set_download_subfolder, set_force_exteplayer, set_live_tv_background, set_save_dir, set_serviceapp_autoconfigure, set_stream_quality, set_tile_wrap_lr
+from .downloader import Downloader, convert_mp4_to_ts, get_auto_convert, get_content_length, get_debug_logging, get_download_extra_info_label, get_download_quality, get_download_quality_label, get_download_subfolder, get_force_exteplayer, get_live_tv_background, get_save_dir, get_serviceapp_autoconfigure, get_stream_quality, get_stream_quality_label, get_tile_wrap_lr, set_auto_convert, set_debug_logging, set_download_extra_info, set_download_quality, set_download_subfolder, set_force_exteplayer, set_live_tv_background, set_save_dir, set_serviceapp_autoconfigure, set_stream_quality, set_tile_wrap_lr, subtitleHelper
 from .mediathek import _mvw_query, add_episode_favorite, add_favorite, channelHelper, get_3sat_highlights, get_all_highlights, get_ard_alpha_highlights, get_ard_highlights, get_arte_highlights, get_br_highlights, get_dw_highlights, get_episode_favorites, get_favorites, get_funk_highlights, get_hr_highlights, get_kika_highlights, get_mdr_highlights, get_ndr_highlights, get_one_highlights, get_orf_highlights, get_phoenix_highlights, get_radio_bremen_highlights, get_rbb_highlights, get_sr_highlights, get_srf_highlights, get_swr_highlights, get_tagesschau24_highlights, get_topics, get_wdr_highlights, get_zdf_highlights, get_zdf_uhd_no_hdr_topics, get_zdf_uhd_shows, get_zdf_uhd_static_episodes, get_zdf_uhd_static_topics, get_zdf_uhd_topic_episodes, get_zdf_uhd_topic_quality, get_zdfinfo_highlights, get_zdfneo_highlights, is_episode_favorite, is_favorite, is_watched, load_search_history, refresh_uhd_static, remove_episode_favorite, remove_favorite, reorder_favorites, resolve_uhd_url, resolve_uhd_url_via_document_api, save_search_history, toggle_watched, uhd_url_candidates
 from .player import _self_heal_all_serviceapp_backups, black_background_ref, play_stream_async
 
@@ -1282,46 +1282,47 @@ def _cancel_queued_download(url):
 
 
 def _queue_next():
-    """Startet den nächsten Download aus der Queue, oder meldet alle fertig."""
-    global _active_downloader, _download_queue, _bg_download_result, _user_cancelled_all
-    if _oem_retry_state.get("waiting"):
-        return
-    if not _download_queue:
-        _active_downloader = None
-        _oem_retry_state["message"] = ""
-        _oem_retry_state["attempt"] = 0
-        if _user_cancelled_all:
-            _bg_download_result = "cancelled"
-            _user_cancelled_all = False
-        else:
-            _bg_download_result = "ok"
-            _notify_downloads_done()
-        return
-    item = _download_queue.pop(0)
-    try:
-        dl = Downloader(
-            item["url"],
-            item["title"],
-            topic=item.get("topic"),
-            description=item.get("description"),
-            duration=item.get("duration"),
-            target_dir=item.get("target_dir"),
-            on_done=_bg_download_done,
-            on_error=lambda msg: _queue_error(msg),
-        )
-        dl.on_progress = lambda *a: None
-        dl._oem_queue_item = item
-        _active_downloader = dl
-        dl.start()
-        # Statusmeldung eines vorherigen Fehlers/Abbruchs nicht stehen lassen,
-        # sobald ein neuer Download tatsaechlich anlaeuft - sonst zeigt der
-        # Download-Manager z.B. "abgebrochen" noch an, waehrend laengst
-        # weitere Downloads erfolgreich laufen.
-        _oem_retry_state["message"] = ""
-        _oem_retry_state["attempt"] = 0
-    except Exception:
-        _log("_queue_next Fehler: " + _fmt_exc())
-        _queue_next()
+	"""Startet den nächsten Download aus der Queue, oder meldet alle fertig."""
+	global _active_downloader, _download_queue, _bg_download_result, _user_cancelled_all
+	if _oem_retry_state.get("waiting"):
+		return
+	if not _download_queue:
+		_active_downloader = None
+		_oem_retry_state["message"] = ""
+		_oem_retry_state["attempt"] = 0
+		if _user_cancelled_all:
+			_bg_download_result = "cancelled"
+			_user_cancelled_all = False
+		else:
+			_bg_download_result = "ok"
+			_notify_downloads_done()
+		return
+	item = _download_queue.pop(0)
+	try:
+		dl = Downloader(
+			item["url"],
+			item["title"],
+			topic=item.get("topic"),
+			description=item.get("description"),
+			duration=item.get("duration"),
+			target_dir=item.get("target_dir"),
+			subtitleUrl=item.get("subtitle_url"),
+			on_done=_bg_download_done,
+			on_error=lambda msg: _queue_error(msg),
+		)
+		dl.on_progress = lambda *a: None
+		dl._oem_queue_item = item
+		_active_downloader = dl
+		dl.start()
+		# Statusmeldung eines vorherigen Fehlers/Abbruchs nicht stehen lassen,
+		# sobald ein neuer Download tatsaechlich anlaeuft - sonst zeigt der
+		# Download-Manager z.B. "abgebrochen" noch an, waehrend laengst
+		# weitere Downloads erfolgreich laufen.
+		_oem_retry_state["message"] = ""
+		_oem_retry_state["attempt"] = 0
+	except Exception:
+		_log("_queue_next Fehler: " + _fmt_exc())
+		_queue_next()
 
 
 def _queue_error(msg):
@@ -1388,31 +1389,32 @@ def _oem_queue_size_probe(item):
     t.start()
 
 
-def _enqueue_download(title, url, topic, description, duration, target_dir=None):
-    """Reiht einen Download ein und startet ihn sofort, falls gerade nichts
-    laeuft. Gibt "queued", "started" oder "duplicate" zurueck."""
-    global _active_downloader, _download_queue
-    if _is_download_pending(url):
-        return "duplicate"
-    entry = {
-        "title": title,
-        "url": url,
-        "topic": topic,
-        "description": description,
-        "duration": duration,
-        "target_dir": target_dir,
-        "_oem_size": 0,
-        "_oem_size_ready": False,
-    }
-    _oem_queue_size_probe(entry)
-    active_thread = _active_downloader._thread if _active_downloader else None
-    if active_thread is not None and active_thread.is_alive():
-        _download_queue.append(entry)
-        return "queued"
-    _active_downloader = None
-    _download_queue.append(entry)
-    _queue_next()
-    return "started"
+def _enqueue_download(title, url, topic, description, duration, target_dir=None, subtitleUrl=None):
+	"""Reiht einen Download ein und startet ihn sofort, falls gerade nichts
+	laeuft. Gibt "queued", "started" oder "duplicate" zurueck."""
+	global _active_downloader, _download_queue
+	if _is_download_pending(url):
+		return "duplicate"
+	entry = {
+		"title": title,
+		"url": url,
+		"topic": topic,
+		"description": description,
+		"duration": duration,
+		"target_dir": target_dir,
+		"subtitle_url": subtitleUrl,
+		"_oem_size": 0,
+		"_oem_size_ready": False,
+	}
+	_oem_queue_size_probe(entry)
+	active_thread = _active_downloader._thread if _active_downloader else None
+	if active_thread is not None and active_thread.is_alive():
+		_download_queue.append(entry)
+		return "queued"
+	_active_downloader = None
+	_download_queue.append(entry)
+	_queue_next()
+	return "started"
 
 
 def _is_download_pending(url):
@@ -4662,16 +4664,16 @@ class OeMediathekScreen(LcdIconSummaryMixin, Screen):
 				dl_topic = item.get("group") or self.cur_group_name if self.cur_group_name.startswith(">> Direkte Treffer") else self.cur_group_name
 				_title = _download_title(item["title"], item.get("season"), item.get("episode"))
 				_web = item.get("url_website", "")
+				subtitleUrl = item.get("url_subtitle", "")
 
-				def _enqueue_uhd(_u=base, _tl=_title, _dt=dl_topic, _d=desc, _dr=dur, _w=_web, _cb=callback, _td=target_dir):
-					from twisted.internet import reactor
+				def _enqueue_uhd(_u=base, _tl=_title, _dt=dl_topic, _d=desc, _dr=dur, _w=_web, _cb=callback, _td=target_dir, subtitleUrl=subtitleUrl):
 					try:
 						final = (resolve_uhd_url_via_document_api(_w) if _w else None) or resolve_uhd_url(_u)
 					except Exception:
 						final = _u
 
 					def _do():
-						state = _enqueue_download(_tl, final, _dt, _d, _dr, target_dir=_td)
+						state = _enqueue_download(_tl, final, _dt, _d, _dr, target_dir=_td, subtitleUrl=subtitleUrl)
 						_cb(state)
 					reactor.callFromThread(_do)
 				t = Thread(target=_enqueue_uhd)
@@ -4688,7 +4690,7 @@ class OeMediathekScreen(LcdIconSummaryMixin, Screen):
 			dur = item.get("duration", "")
 			dl_topic = item.get("group") or self.cur_group_name if self.cur_group_name.startswith(">> Direkte Treffer") else self.cur_group_name
 
-			state = _enqueue_download(_download_title(item["title"], item.get("season"), item.get("episode")), url, dl_topic, desc, dur, target_dir=target_dir)
+			state = _enqueue_download(_download_title(item["title"], item.get("season"), item.get("episode")), url, dl_topic, desc, dur, target_dir=target_dir, subtitleUrl=item.get("url_subtitle", ""))
 			callback(state)
 		except Exception:
 			_log("_enqueue_single_episode Fehler: " + _fmt_exc())
@@ -6315,17 +6317,18 @@ class OeMediathekSettingsScreen(LcdIconSummaryMixin, Screen):
 	_ENTRIES = [
 		("Download-Ordner", 0, None, "Speicherort für heruntergeladene Sendungen auf der Box auswählen."),
 		("Unterordner pro Sendung:", 11, get_download_subfolder, "Einzel-Downloads in einem Unterordner mit dem Sendungsnamen speichern (Sammel-Downloads immer)."),
-		("MP4 -> TS Konvertierung:", 1, get_auto_convert, "Heruntergeladene MP4-Dateien nach dem Download automatisch in TS umwandeln."),
 		("Download-Qualität:", 6, get_download_quality_label, "Feste Auflösung für Downloads, mit Fallback falls nicht verfügbar."),
+		("MP4 -> TS Konvertierung:", 1, get_auto_convert, "Heruntergeladene MP4-Dateien nach dem Download automatisch in TS umwandeln."),
+		("Untertitel bei Downloads:", 13, subtitleHelper.getModeLabel, "Eingebettet (nur MP4) oder als separate .srt-Datei speichern, falls die Mediathek Untertitel mitliefert."),
 		("Zusatzinfos bei Downloads:", 9, get_download_extra_info_label, ".meta füllt die Enigma2-Filmliste, .txt lesen auch andere Mediaplayer."),
 		("Abspielqualität:", 7, get_stream_quality_label, "Auflösung beim Starten eines Videos, oder ob vorher jedes Mal gefragt wird."),
-		("Seite wechseln mit Links/Rechts:", 3, get_tile_wrap_lr, "Mit Links/Rechts im Hauptmenü zwischen den Seiten blättern."),
-		("Live TV im Hintergrund:", 10, get_live_tv_background, "Bei AUS wird der laufende Sender beim Öffnen angehalten und beim Verlassen wiederhergestellt."),
-		("ServiceApp für Live-Streams konfigurieren:", 4, get_serviceapp_autoconfigure, "ServiceApp automatisch für synchrone Live-Stream-Wiedergabe einrichten."),
-		("Debug-Logging:", 5, get_debug_logging, "Ausführliches Log unter /tmp/OeMediathek/oemediathek.log für die Fehlersuche schreiben."),
 		("exteplayer3 für VOD-Streams:", 8, get_force_exteplayer, "Mediathek-Episoden über exteplayer3 statt den internen Player abspielen."),
+		("ServiceApp für Live-Streams konfigurieren:", 4, get_serviceapp_autoconfigure, "ServiceApp automatisch für synchrone Live-Stream-Wiedergabe einrichten."),
+		("Live TV im Hintergrund:", 10, get_live_tv_background, "Bei AUS wird der laufende Sender beim Öffnen angehalten und beim Verlassen wiederhergestellt."),
+		("Seite wechseln mit Links/Rechts:", 3, get_tile_wrap_lr, "Mit Links/Rechts im Hauptmenü zwischen den Seiten blättern."),
 		("Icon auf Frontdisplay:", 12, displayHelper.getModeLabel, "Aus, Immer (auch bei Wiedergabe) oder Nur im Plugin-Menü (nicht bei Wiedergabe)."),
 		("Reihenfolge zurücksetzen", 2, None, "Sortierreihenfolge der Kacheln im Hauptmenü auf Standard zurücksetzen."),
+		("Debug-Logging:", 5, get_debug_logging, "Ausführliches Log unter /tmp/OeMediathek/oemediathek.log für die Fehlersuche schreiben."),
 	]
 
 	# Layout-Konstanten je Auflösung: (x, y_first_row, row_h, font_title, font_row, font_hint, w, h, status_w)
@@ -6462,6 +6465,8 @@ class OeMediathekSettingsScreen(LcdIconSummaryMixin, Screen):
 			self._toggle_download_subfolder()
 		elif action_id == 12:
 			displayHelper.showSettings(self, OeMediathekPickerScreen)
+		elif action_id == 13:
+			self.selectSubtitleMode()
 		elif action_id == 2:
 			self._reset_order()
 
@@ -6566,6 +6571,15 @@ class OeMediathekSettingsScreen(LcdIconSummaryMixin, Screen):
 
 	def _toggle_download_subfolder(self):
 		set_download_subfolder(not get_download_subfolder())
+		self._refresh()
+
+	def selectSubtitleMode(self):
+		choices = [("Aus", "off"), ("Eingebettet (nur MP4)", "embed"), ("Separate Datei (.srt)", "sidecar")]
+		self.session.openWithCallback(self.subtitleModeChosen, OeMediathekPickerScreen, title="Untertitel bei Downloads:", choices=choices)
+
+	def subtitleModeChosen(self, value):
+		if value is not None:
+			subtitleHelper.setMode(value)
 		self._refresh()
 
 	def _reset_order(self):

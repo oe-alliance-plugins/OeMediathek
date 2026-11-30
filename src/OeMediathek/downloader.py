@@ -2,12 +2,14 @@
 # downloader.py
 # HTTP-Download fuer OeMediathek — laedt MP4/TS-Streams direkt auf die Festplatte
 
+from html import unescape
 from http.client import HTTPConnection, HTTPSConnection
 from io import open as ioOpen
 from json import dump, load
-from os import makedirs, remove, rename
+from os import makedirs, remove, rename, replace
 from os.path import basename, dirname, exists, isdir, join, splitext
-from re import search, sub
+from re import finditer, search, sub
+from shutil import which
 from socket import SHUT_RDWR
 from subprocess import PIPE, Popen
 from threading import Thread
@@ -299,6 +301,177 @@ def write_meta(filepath, title, description=None, duration=None):
         pass
 
 
+class SubtitleHelper:
+	def getMode(self):
+		mode = load_settings().get("subtitle_mode", "off")
+		return mode if mode in ("off", "embed", "sidecar") else "off"
+
+	def setMode(self, mode):
+		settings = load_settings()
+		settings["subtitle_mode"] = mode
+		save_settings(settings)
+
+	def getModeLabel(self):
+		return {"off": "Aus", "embed": "MP4", "sidecar": ".srt"}[self.getMode()]
+
+	def parseTime(self, value):
+		match = search(r"^(?:(\d+):)?(\d{2}):(\d{2})[.,](\d+)$", value)
+		if match is None:
+			return None
+		hours, minutes, seconds, fraction = match.groups()
+		return int(hours or 0) * 3600000 + int(minutes) * 60000 + int(seconds) * 1000 + int((fraction + "000")[:3])
+
+	def formatTime(self, milliseconds):
+		hours, remainder = divmod(max(0, milliseconds), 3600000)
+		minutes, remainder = divmod(remainder, 60000)
+		seconds, milliseconds = divmod(remainder, 1000)
+		return f"{hours:02d}:{minutes:02d}:{seconds:02d},{milliseconds:03d}"
+
+	def cleanText(self, text):
+		text = sub(r"<(?:\w+:)?br\b[^>]*>", "\n", text)
+		text = unescape(sub(r"<[^>]+>", "", text))
+		return sub(r"\s*\n\s*", "\n", text).strip()
+
+	def formatSrt(self, entries, offset=0):
+		if not entries:
+			return None
+		return "\n\n".join(f"{index}\n{self.formatTime(begin - offset)} --> {self.formatTime(end - offset)}\n{text}" for index, (begin, end, text) in enumerate(entries, 1)) + "\n"
+
+	def ttmlToSrt(self, text):
+		entries = []
+		for match in finditer(r"<(?:\w+:)?p\b([^>]*)>([\s\S]*?)</(?:\w+:)?p\s*>", _to_text(text)):
+			attributes, body = match.groups()
+			beginMatch = search(r"\bbegin\s*=\s*(['\"])(.*?)\1", attributes)
+			endMatch = search(r"\bend\s*=\s*(['\"])(.*?)\1", attributes)
+			if beginMatch is None or endMatch is None:
+				continue
+			begin = self.parseTime(beginMatch.group(2))
+			end = self.parseTime(endMatch.group(2))
+			cue = self.cleanText(body)
+			if begin is not None and end is not None and end > begin and cue:
+				entries.append((begin, end, cue))
+		# ZDF/ARD TTML may use a broadcast clock starting at ten hours.
+		offset = 36000000 if entries and entries[0][0] >= 32400000 else 0
+		return self.formatSrt(entries, offset)
+
+	def vttToSrt(self, text):
+		lines = _to_text(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+		entries = []
+		index = 0
+		while index < len(lines):
+			match = search(r"^\s*(\S+)\s+-->\s+(\S+)", lines[index])
+			index += 1
+			if match is None:
+				continue
+			begin, end = (self.parseTime(value) for value in match.groups())
+			cueLines = []
+			while index < len(lines) and lines[index].strip():
+				cueLines.append(lines[index])
+				index += 1
+			cue = self.cleanText("\n".join(cueLines))
+			if begin is not None and end is not None and end > begin and cue:
+				entries.append((begin, end, cue))
+		return self.formatSrt(entries)
+
+	def fetchSrt(self, download):
+		response = None
+		try:
+			request = Request(download.subtitleUrl, headers={"User-Agent": _ORF_USER_AGENT})
+			handlers = [KeepHeadersRedirectHandler()]
+			if _ssl_context:
+				handlers.append(HTTPSHandler(context=_ssl_context))
+			response = build_opener(*handlers).open(request, timeout=15)
+			download.response = response
+			if download._cancelled:
+				return None
+			text = _decode_bytes(response.read())
+			if download._cancelled:
+				return None
+			return self.vttToSrt(text) if "WEBVTT" in text[:20].upper() else self.ttmlToSrt(text)
+		except Exception as error:
+			_log(f"Untertitel: Laden/Konvertieren fehlgeschlagen: {error}")
+			return None
+		finally:
+			download.response = None
+			if response is not None:
+				try:
+					response.close()
+				except Exception:
+					pass
+
+	def muxIntoMp4(self, download, srtText):
+		srtPath = f"{download.filepath}.tmp.srt"
+		tempPath = f"{download.filepath}.tmp.mux.mp4"
+		try:
+			ffmpeg = which("ffmpeg")
+			if not ffmpeg or download._cancelled:
+				return False
+			with open(srtPath, "wb") as stream:
+				stream.write(_to_text(srtText).encode("utf-8"))
+			command = [
+				ffmpeg, "-y", "-i", download.filepath, "-i", srtPath,
+				"-map", "0:v", "-map", "0:a", "-map", "1",
+				"-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text",
+				"-disposition:s:0", "default", "-metadata:s:s:0", "language=ger", tempPath
+			]
+			process = Popen(command, stdout=PIPE, stderr=PIPE)
+			download.subtitleProcess = process
+			if download._cancelled:
+				process.kill()
+			_, errorOutput = process.communicate()
+			if process.returncode != 0 or not exists(tempPath):
+				_log(f"Untertitel: ffmpeg fehlgeschlagen: {_decode_bytes(errorOutput).strip()}")
+				return False
+			if download._cancelled:
+				return False
+			# Replace atomically; an unsuccessful mux must never delete the video.
+			replace(tempPath, download.filepath)
+			return True
+		except Exception as error:
+			_log(f"Untertitel: Einbetten fehlgeschlagen: {error}")
+			return False
+		finally:
+			download.subtitleProcess = None
+			for path in (srtPath, tempPath):
+				try:
+					remove(path)
+				except OSError:
+					pass
+
+	def writeSidecar(self, videoPath, srtText):
+		try:
+			srtPath = f"{splitext(videoPath)[0]}.srt"
+			with open(srtPath, "wb") as stream:
+				stream.write(_to_text(srtText).encode("utf-8"))
+			_log(f"Untertitel: separate Datei geschrieben: {srtPath}")
+			return True
+		except Exception as error:
+			_log(f"Untertitel: Schreiben der .srt fehlgeschlagen: {error}")
+			return False
+
+	def process(self, download):
+		mode = self.getMode()
+		if not download.subtitleUrl or mode == "off" or download._cancelled:
+			return
+		srtText = self.fetchSrt(download)
+		if not srtText or download._cancelled:
+			return
+		if mode == "embed" and not get_auto_convert() and splitext(download.filepath)[1].lower() == ".mp4":
+			download.subtitleMuxing = True
+			try:
+				if self.muxIntoMp4(download, srtText):
+					_log("Untertitel: erfolgreich eingebettet")
+					return
+			finally:
+				download.subtitleMuxing = False
+			_log("Untertitel: Einbetten fehlgeschlagen, schreibe .srt als Ersatz")
+		if not download._cancelled:
+			self.writeSidecar(download.filepath, srtText)
+
+
+subtitleHelper = SubtitleHelper()
+
+
 def convert_mp4_to_ts(mp4_path, on_done=None, on_error=None):
     """Konvertiert mp4_path verlustfrei zu .ts (ffmpeg -c copy) in einem Background-Thread."""
     mp4_path = _to_text(mp4_path)
@@ -508,7 +681,7 @@ class _KeepAliveFetcher(object):
 class Downloader(object):
 	CHUNK_SIZE = 256 * 1024
 
-	def __init__(self, url, title, topic=None, description=None, duration=None, target_dir=None, on_progress=None, on_done=None, on_error=None):
+	def __init__(self, url, title, topic=None, description=None, duration=None, target_dir=None, on_progress=None, on_done=None, on_error=None, subtitleUrl=None):
 		# ORF _episodes: Q-Varianten gesperrt, QXA funktioniert
 		url = _to_text(url)
 		if "apasfiis.sf.apa.at" in url and "_episodes" in url:
@@ -518,6 +691,9 @@ class Downloader(object):
 		self.description = _to_text(description)
 		self.duration = _to_text(duration)
 		self.topic = _to_text(topic)
+		self.subtitleUrl = _to_text(subtitleUrl)
+		self.subtitleMuxing = False
+		self.subtitleProcess = None
 		self.on_progress = on_progress
 		self.on_done = on_done
 		self.on_error = on_error
@@ -548,6 +724,12 @@ class Downloader(object):
 	def cancel(self):
 		"""Interrupt an active socket read before closing the Python 3 buffer."""
 		self._cancelled = True
+		process = self.subtitleProcess
+		if process is not None:
+			try:
+				process.kill()
+			except OSError:
+				pass
 		response = self.response
 		if response is not None:
 			# BufferedReader.close() can wait for the reading thread's lock in Py3.
@@ -897,6 +1079,7 @@ class Downloader(object):
 					pass
 				self.response = None
 
+			subtitleHelper.process(self)
 			if self._cancelled:
 				try:
 					remove(self.filepath)
