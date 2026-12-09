@@ -678,6 +678,95 @@ class _KeepAliveFetcher(object):
 # Download
 # --------------------------------------------------------------------------
 
+class HlsHelper:
+	def selectVariant(self, manifest, baseUrl):
+		lines = _to_text(manifest).splitlines()
+		variants = []
+		for index, line in enumerate(lines):
+			if not line.strip().startswith("#EXT-X-STREAM-INF:"):
+				continue
+			uri = next((x.strip() for x in lines[index + 1:] if x.strip() and not x.strip().startswith("#")), None)
+			if uri:
+				bandwidth = search(r"(?:[:,])BANDWIDTH=(\d+)", line)
+				height = search(r"RESOLUTION=\d+x(\d+)", line)
+				codecs = search(r'CODECS="([^"]*)"', line)
+				audio = search(r'AUDIO="([^"]*)"', line)
+				variants.append({
+					"url": urljoin(baseUrl, uri), "height": int(height.group(1)) if height else 0,
+					"bandwidth": int(bandwidth.group(1)) if bandwidth else 0, "codecs": codecs.group(1).lower() if codecs else "",
+					"audioGroup": audio.group(1) if audio else None
+				})
+		if not variants:
+			return None, None
+		pool = [x for x in variants if "avc1" in x["codecs"]] or variants
+		if get_download_quality() == "720p":
+			pool = [x for x in pool if 0 < x["height"] <= 720] or pool
+		best = max(pool, key=lambda x: (x["height"], x["bandwidth"]))
+		audioUrl = None
+		if best["audioGroup"]:
+			for line in lines:
+				if not line.strip().startswith("#EXT-X-MEDIA:") or "TYPE=AUDIO" not in line:
+					continue
+				group = search(r'GROUP-ID="([^"]*)"', line)
+				uri = search(r'URI="([^"]*)"', line)
+				if group and group.group(1) == best["audioGroup"] and uri:
+					if audioUrl is None or "DEFAULT=YES" in line:
+						audioUrl = urljoin(baseUrl, uri.group(1))
+					if "DEFAULT=YES" in line:
+						break
+		return best["url"], audioUrl
+
+	def parseMedia(self, manifest, baseUrl):
+		lines = _to_text(manifest).splitlines()
+		ranges = []
+		nextOffset = {}
+		isFmp4 = False
+		pendingRange = None
+		for line in lines:
+			line = line.strip()
+			if line.startswith("#EXT-X-MAP:"):
+				isFmp4 = True
+				uri = search(r'URI="([^"]*)"', line)
+				byteRange = search(r'BYTERANGE="(\d+)(?:@(\d+))?"', line)
+				if not uri:
+					continue
+				url = urljoin(baseUrl, uri.group(1))
+				start = int(byteRange.group(2) or 0) if byteRange else None
+				length = int(byteRange.group(1)) if byteRange else None
+			elif line.startswith("#EXT-X-BYTERANGE:"):
+				pendingRange = search(r"#EXT-X-BYTERANGE:(\d+)(?:@(\d+))?", line)
+				if pendingRange is None:
+					raise ValueError("Ungültiger HLS-Bytebereich")
+				continue
+			elif line and not line.startswith("#"):
+				url = urljoin(baseUrl, line)
+				length = int(pendingRange.group(1)) if pendingRange else None
+				start = int(pendingRange.group(2)) if pendingRange and pendingRange.group(2) else nextOffset.get(url, 0) if pendingRange else None
+				pendingRange = None
+				isFmp4 = isFmp4 or urlparse(url).path.lower().endswith((".mp4", ".m4s", ".m4v", ".m4a"))
+			else:
+				continue
+			if length is not None:
+				if length <= 0:
+					raise ValueError("Ungültige HLS-Bytelänge")
+				nextOffset[url] = start + length
+			ranges.append((url, start, length))
+		contiguous = bool(ranges)
+		expected = 0
+		for url, start, length in ranges:
+			if url != ranges[0][0] or start != expected or length is None:
+				contiguous = False
+				break
+			expected += length
+		return {
+			"isFmp4": isFmp4, "ranges": ranges, "contiguous": contiguous,
+			"singleUrl": ranges[0][0] if contiguous else None, "totalBytes": sum(x[2] for x in ranges if x[2] is not None)
+		}
+
+
+hlsHelper = HlsHelper()
+
+
 class Downloader(object):
 	CHUNK_SIZE = 256 * 1024
 
@@ -694,6 +783,7 @@ class Downloader(object):
 		self.subtitleUrl = _to_text(subtitleUrl)
 		self.subtitleMuxing = False
 		self.subtitleProcess = None
+		self.hlsProcess = None
 		self.on_progress = on_progress
 		self.on_done = on_done
 		self.on_error = on_error
@@ -724,12 +814,12 @@ class Downloader(object):
 	def cancel(self):
 		"""Interrupt an active socket read before closing the Python 3 buffer."""
 		self._cancelled = True
-		process = self.subtitleProcess
-		if process is not None:
-			try:
-				process.kill()
-			except OSError:
-				pass
+		for process in (self.subtitleProcess, self.hlsProcess):
+			if process is not None:
+				try:
+					process.kill()
+				except OSError:
+					pass
 		response = self.response
 		if response is not None:
 			# BufferedReader.close() can wait for the reading thread's lock in Py3.
@@ -897,69 +987,185 @@ class Downloader(object):
 		finally:
 			keepalive.close_all()
 
-	def _download_m3u8(self, opener, url):
-		"""Laedt HLS-Streams (m3u8) herunter, indem alle .ts-Segmente aneinandergehaengt werden."""
-		req = Request(url)
-		req.add_header("User-Agent", _ORF_USER_AGENT)
-		req.add_header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-		req.add_header("Accept-Language", "de-DE,de;q=0.9,en-AT;q=0.8,en;q=0.7")
-
-		resp = opener.open(req, timeout=30)
+	def readManifest(self, opener, url):
+		request = Request(url, headers={"User-Agent": _ORF_USER_AGENT})
+		response = opener.open(request, timeout=30)
+		self.response = response
 		try:
-			manifest = _decode_bytes(resp.read())
+			return "" if self._cancelled else _decode_bytes(response.read())
 		finally:
-			try:
-				resp.close()
-			except Exception:
-				pass
-		lines = manifest.split("\n")
+			self.response = None
+			response.close()
 
-		if "#EXT-X-STREAM-INF" in manifest:
-			sub_url = None
-			for i, line in enumerate(lines):
-				if line.startswith("#EXT-X-STREAM-INF"):
-					for j in range(i + 1, len(lines)):
-						if lines[j].strip() and not lines[j].startswith("#"):
-							sub_url = lines[j].strip()
-							break
-			if sub_url:
-				if not sub_url.startswith("http"):
-					sub_url = urljoin(url, sub_url)
-				return self._download_m3u8(opener, sub_url)
+	def _download_m3u8(self, opener, url):
+		"""Stream HLS/CMAF in bounded chunks and retain separate audio tracks."""
+		manifest = self.readManifest(opener, url)
+		if self._cancelled:
+			return
+		audioUrl = None
+		if "#EXT-X-STREAM-INF:" in manifest:
+			videoUrl, audioUrl = hlsHelper.selectVariant(manifest, url)
+			if not videoUrl:
+				raise ValueError("Keine Videosegmente im Stream gefunden")
+			manifest = self.readManifest(opener, videoUrl)
+		else:
+			videoUrl = url
+		video = hlsHelper.parseMedia(manifest, videoUrl)
+		if not video["ranges"]:
+			if self._cancelled:
+				return
+			raise ValueError("Keine Videosegmente im Stream gefunden")
+		audio = hlsHelper.parseMedia(self.readManifest(opener, audioUrl), audioUrl) if audioUrl else None
+		if audio is not None and not audio["ranges"]:
+			raise ValueError("Keine Audiosegmente im Stream gefunden")
+		if video["isFmp4"] or audio:
+			self.downloadCmaf(opener, video, audio)
+		else:
+			self.downloadClassicTs(opener, video)
 
-		segments = []
-
-		for line in lines:
-			line = line.strip()
-			if line and not line.startswith("#"):
-				if not line.startswith("http"):
-					line = urljoin(url, line)
-				segments.append(line)
-
-		if not segments:
-			raise Exception("Keine Videosegmente im Stream gefunden")
-
-		self._total = 0
+	def downloadCmaf(self, opener, video, audio):
+		videoPath = f"{self.filepath}.vid.tmp"
+		audioPath = f"{self.filepath}.aud.tmp" if audio else None
+		self._total = video["totalBytes"] + (audio["totalBytes"] if audio else 0)
 		self._downloaded = 0
-
-		with open(self.filepath, "wb") as f:
-			for seg_url in segments:
-				if self._cancelled:
-					break
-				seg_req = Request(seg_url)
-				seg_req.add_header("User-Agent", _ORF_USER_AGENT)
-				seg_resp = opener.open(seg_req, timeout=30)
-				try:
-					chunk = seg_resp.read()
-				finally:
+		self._muxing = False
+		try:
+			self.streamHlsMediaToFile(opener, video, videoPath)
+			if self._cancelled:
+				return
+			if audio:
+				self.streamHlsMediaToFile(opener, audio, audioPath)
+			if self._cancelled:
+				return
+			ffmpeg = which("ffmpeg")
+			if not ffmpeg:
+				raise RuntimeError("ffmpeg für HLS-Mux nicht gefunden")
+			if get_auto_convert():
+				muxArgs = ["-f", "mpegts"]
+			else:
+				self.switchFilepathExt(".mp4")
+				muxArgs = ["-movflags", "+faststart"]
+			command = [ffmpeg, "-y", "-i", videoPath]
+			if audio:
+				command += ["-i", audioPath, "-map", "0:v:0", "-map", "1:a:0"]
+			command += ["-c", "copy"] + muxArgs + [self.filepath]
+			self._muxing = True
+			process = Popen(command, stdout=PIPE, stderr=PIPE)
+			self.hlsProcess = process
+			if self._cancelled:
+				process.kill()
+			_, errorOutput = process.communicate()
+			if not self._cancelled and (process.returncode != 0 or not exists(self.filepath)):
+				errorTail = "\n".join(_decode_bytes(errorOutput).strip().splitlines()[-5:])
+				raise RuntimeError(f"ffmpeg Mux Fehler (Code {process.returncode}): {errorTail}")
+		finally:
+			self.hlsProcess = None
+			self._muxing = False
+			for path in (videoPath, audioPath):
+				if path:
 					try:
-						seg_resp.close()
-					except Exception:
+						remove(path)
+					except OSError:
 						pass
-				f.write(chunk)
+
+	def streamHlsMediaToFile(self, opener, media, outputPath):
+		with open(outputPath, "wb") as stream:
+			if media["contiguous"]:
+				self.streamRangeToFile(opener, media["singleUrl"], stream, 0, media["totalBytes"])
+				return
+			for url, start, length in media["ranges"]:
+				if self._cancelled:
+					return
+				if start is not None and length is not None:
+					self.streamRangeToFile(opener, url, stream, start, length)
+				else:
+					self.streamFullToFile(opener, url, stream)
+
+	def streamRangeToFile(self, opener, url, stream, start, length):
+		end = start + length - 1
+		position = start
+		attempts = 0
+		while position <= end and not self._cancelled:
+			request = Request(url, headers={"User-Agent": _ORF_USER_AGENT, "Range": f"bytes={position}-{end}"})
+			response = opener.open(request, timeout=35)
+			self.response = response
+			try:
+				if response.getcode() == 206:
+					contentRange = response.headers.get("Content-Range", "")
+					match = search(r"^bytes (\d+)-(\d+)/", contentRange)
+					if contentRange and (not match or int(match.group(1)) != position):
+						raise ValueError("Ungültiger Content-Range im HLS-Stream")
+				elif response.getcode() == 200:
+					# Servers may ignore Range. Discard the prefix in bounded chunks.
+					skip = position
+					while skip and not self._cancelled:
+						chunk = response.read(min(self.CHUNK_SIZE, skip))
+						if not chunk:
+							raise OSError("HLS-Stream endet vor dem angeforderten Bytebereich")
+						skip -= len(chunk)
+				else:
+					raise OSError(f"HTTP {response.getcode()} beim HLS-Download")
+				while position <= end and not self._cancelled:
+					try:
+						chunk = response.read(min(self.CHUNK_SIZE, end - position + 1))
+					except Exception as error:
+						if self._cancelled:
+							return
+						if "timed out" not in str(error).lower():
+							raise
+						break
+					if not chunk:
+						break
+					stream.write(chunk)
+					position += len(chunk)
+					self._downloaded += len(chunk)
+					if self.on_progress:
+						self.on_progress(self._downloaded, self._total)
+			finally:
+				self.response = None
+				response.close()
+			if position <= end and not self._cancelled:
+				attempts += 1
+				if attempts > 5:
+					raise OSError(f"Verbindung wiederholt abgebrochen ({url})")
+				sleep(1)
+
+	def streamFullToFile(self, opener, url, stream):
+		request = Request(url, headers={"User-Agent": _ORF_USER_AGENT})
+		response = opener.open(request, timeout=30)
+		self.response = response
+		received = 0
+		try:
+			expected = int(response.headers.get("Content-Length") or 0)
+			while not self._cancelled:
+				chunk = response.read(self.CHUNK_SIZE)
+				if not chunk:
+					break
+				stream.write(chunk)
+				received += len(chunk)
 				self._downloaded += len(chunk)
 				if self.on_progress:
-					self.on_progress(self._downloaded, 0)
+					self.on_progress(self._downloaded, self._total)
+			if not self._cancelled and expected and received < expected:
+				raise OSError("HLS-Segment unvollständig (Verbindung vorzeitig beendet)")
+		finally:
+			self.response = None
+			response.close()
+
+	def downloadClassicTs(self, opener, video):
+		self._total = 0
+		self._downloaded = 0
+		self.streamHlsMediaToFile(opener, video, self.filepath)
+
+	def switchFilepathExt(self, extension):
+		base = splitext(_to_text(self.filepath))[0]
+		candidate = f"{base}{extension}"
+		counter = 1
+		while exists(candidate):
+			candidate = f"{base}_{counter}{extension}"
+			counter += 1
+		self.filepath = candidate
+		return candidate
 
 	def _run(self):
 		resp = None

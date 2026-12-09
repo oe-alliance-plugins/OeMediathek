@@ -25,7 +25,7 @@ from Screens.VirtualKeyBoard import VirtualKeyBoard
 from .display import LcdIconSummaryMixin, displayHelper
 from .download_manager import OeMediathekDownloadManagerScreen
 from .downloader import Downloader, convert_mp4_to_ts, get_auto_convert, get_content_length, get_debug_logging, get_download_extra_info_label, get_download_quality, get_download_quality_label, get_download_subfolder, get_force_exteplayer, get_live_tv_background, get_save_dir, get_serviceapp_autoconfigure, get_stream_quality, get_stream_quality_label, get_tile_wrap_lr, set_auto_convert, set_debug_logging, set_download_extra_info, set_download_quality, set_download_subfolder, set_force_exteplayer, set_live_tv_background, set_save_dir, set_serviceapp_autoconfigure, set_stream_quality, set_tile_wrap_lr, subtitleHelper
-from .mediathek import _mvw_query, add_episode_favorite, add_favorite, channelHelper, get_3sat_highlights, get_all_highlights, get_ard_alpha_highlights, get_ard_highlights, get_arte_highlights, get_br_highlights, get_dw_highlights, get_episode_favorites, get_favorites, get_funk_highlights, get_hr_highlights, get_kika_highlights, get_mdr_highlights, get_ndr_highlights, get_one_highlights, get_orf_highlights, get_phoenix_highlights, get_radio_bremen_highlights, get_rbb_highlights, get_sr_highlights, get_srf_highlights, get_swr_highlights, get_tagesschau24_highlights, get_topics, get_wdr_highlights, get_zdf_highlights, get_zdf_uhd_no_hdr_topics, get_zdf_uhd_shows, get_zdf_uhd_static_episodes, get_zdf_uhd_static_topics, get_zdf_uhd_topic_episodes, get_zdf_uhd_topic_quality, get_zdfinfo_highlights, get_zdfneo_highlights, is_episode_favorite, is_favorite, is_watched, load_search_history, refresh_uhd_static, remove_episode_favorite, remove_favorite, reorder_favorites, resolve_uhd_url, resolve_uhd_url_via_document_api, save_search_history, toggle_watched, uhd_url_candidates
+from .mediathek import _mvw_query, add_episode_favorite, add_favorite, channelHelper, get_3sat_highlights, get_all_highlights, get_ard_alpha_highlights, get_ard_highlights, get_arte_highlights, get_br_highlights, get_dw_highlights, get_episode_favorites, get_favorites, get_funk_highlights, get_hr_highlights, get_kika_highlights, get_mdr_highlights, get_ndr_highlights, get_one_highlights, get_orf_highlights, get_phoenix_highlights, get_radio_bremen_highlights, get_rbb_highlights, get_sr_highlights, get_srf_highlights, get_swr_highlights, get_tagesschau24_highlights, get_topics, get_wdr_highlights, get_zdf_highlights, get_zdf_uhd_no_hdr_topics, get_zdf_uhd_shows, get_zdf_uhd_static_episodes, get_zdf_uhd_static_topics, get_zdf_uhd_topic_episodes, get_zdf_uhd_topic_quality, get_zdfinfo_highlights, get_zdfneo_highlights, is_episode_favorite, is_favorite, is_watched, load_search_history, refresh_uhd_static, remove_episode_favorite, remove_favorite, reorder_favorites, resolve_uhd_url, resolve_uhd_url_via_document_api, save_search_history, toggle_watched, uhdHelper, uhd_url_candidates
 from .player import _self_heal_all_serviceapp_backups, black_background_ref, play_stream_async
 
 try:
@@ -60,7 +60,7 @@ PAGE_SIZE = 100
 AZ_PAGE_SIZE = 100
 
 _AZ_CH_MAP = {
-    "ARD Mediathek": "ARD", "ZDF Mediathek": "ZDF", "Arte": "ARTE",
+    "ARD Mediathek": "ARD", "ZDF Mediathek": "ZDF", "Arte": "ARTE.DE",
     "3sat": "3Sat", "NDR Mediathek": "NDR", "WDR Mediathek": "WDR",
     "BR Mediathek": "BR", "MDR Mediathek": "MDR", "HR Mediathek": "HR",
     "SWR Mediathek": "SWR", "rbb Mediathek": "RBB", "SR Mediathek": "SR",
@@ -416,17 +416,17 @@ LIVE_STREAM_GROUPS = [
         ("WDR", "http://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"),
     ]),
     ("WDR Lokalzeit", [
-        ("WDR Lokalzeit Aachen", "https://wdrlokalzeit.akamaized.net/hls/live/2018019-b/wdrlz_aachen/master.m3u8"),
-        ("WDR Lokalzeit Bielefeld", "https://wdrlokalzeit.akamaized.net/hls/live/2018026-b/wdrlz_bielefeld/master.m3u8"),
-        ("WDR Lokalzeit Bonn", "https://wdrlokalzeit.akamaized.net/hls/live/2018021-b/wdrlz_bonn/master.m3u8"),
-        ("WDR Lokalzeit Dortmund", "https://wdrlokalzeit.akamaized.net/hls/live/2018022-b/wdrlz_dortmund/master.m3u8"),
-        ("WDR Lokalzeit Düsseldorf", "https://wdrlokalzeit.akamaized.net/hls/live/2018023-b/wdrlz_duesseldorf/master.m3u8"),
-        ("WDR Lokalzeit Duisburg", "https://wdrlokalzeit.akamaized.net/hls/live/2018024-b/wdrlz_duisburg/master.m3u8"),
-        ("WDR Lokalzeit Essen", "https://wdrlokalzeit.akamaized.net/hls/live/2018027-b/wdrlz_essen/master.m3u8"),
-        ("WDR Lokalzeit Köln", "https://wdrlokalzeit.akamaized.net/hls/live/2023550-b/wdrlz_koeln/master.m3u8"),
-        ("WDR Lokalzeit Münsterland", "https://wdrlokalzeit.akamaized.net/hls/live/2018025-b/wdrlz_muensterland/master.m3u8"),
-        ("WDR Lokalzeit Siegen", "https://wdrlokalzeit.akamaized.net/hls/live/2018020-b/wdrlz_siegen/master.m3u8"),
-        ("WDR Lokalzeit Wuppertal", "https://wdrlokalzeit.akamaized.net/hls/live/2018028-b/wdrlz_wuppertal/master.m3u8"),
+        ("WDR Lokalzeit Aachen", "http://wdr-live.ard-mcdn.de/wdr/aachen/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Bielefeld", "http://wdr-live.ard-mcdn.de/wdr/bielefeld/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Bonn", "http://wdr-live.ard-mcdn.de/wdr/bonn/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Dortmund", "http://wdr-live.ard-mcdn.de/wdr/dortmund/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Düsseldorf", "http://wdr-live.ard-mcdn.de/wdr/duesseldorf/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Duisburg", "http://wdr-live.ard-mcdn.de/wdr/duisburg/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Essen", "http://wdr-live.ard-mcdn.de/wdr/essen/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Köln", "http://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Münsterland", "http://wdr-live.ard-mcdn.de/wdr/muensterland/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Siegen", "http://wdr-live.ard-mcdn.de/wdr/siegen/hls/de/master.m3u8"),
+        ("WDR Lokalzeit Wuppertal", "http://wdr-live.ard-mcdn.de/wdr/wuppertal/hls/de/master.m3u8"),
     ]),
     ("ZDF", [
         ("ZDF", "https://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8"),
@@ -762,6 +762,48 @@ def _effective_season(item):
 
 
 class DownloadHelper:
+	MAX_QUEUE_RETRIES = 3
+
+	def __init__(self):
+		self.failedDownloads = []
+		self.succeededDownloads = 0
+
+	def resetResults(self):
+		self.failedDownloads = []
+		self.succeededDownloads = 0
+		_oem_retry_state["last_error"] = ""
+		_oem_retry_state["failed_count"] = 0
+
+	def recordFailure(self, title, reason):
+		title, reason = _u(title), _u(reason)
+		self.failedDownloads.append((title, reason))
+		_oem_retry_state["last_error"] = f"{title} ({reason})" if title else reason
+		_oem_retry_state["failed_count"] = len(self.failedDownloads)
+		_oem_retry_state["message"] = f"Download fehlgeschlagen: {reason}"
+
+	def convertError(self, error):
+		active = _active_downloader
+		if active is not None:
+			active._converting = False
+		self.recordFailure(getattr(active, "title", ""), "TS-Konvertierung fehlgeschlagen")
+		_log(f"TS-Konvertierung fehlgeschlagen: {_u(error)}")
+		_queue_next()
+
+	def classifyError(self, text):
+		text = _u(text)
+		low = text.lower()
+		match = search(r"(?<!\d)(400|401|403|404|410|451)(?!\d)", low)
+		if match:
+			code = match.group(1)
+			reasons = {"403": "Zugriff verweigert / FSK-Sperre", "404": "Stream/Auflösung nicht verfügbar", "410": "Nicht mehr verfügbar"}
+			return True, f"{reasons.get(code, 'Vom Server abgelehnt')} (HTTP {code})"
+		if "out of memory" in low:
+			return True, "Speicherfehler (out of memory)"
+		if "keine videosegmente" in low:
+			return True, "Kein gültiger Videostream"
+		short = text.strip()
+		return False, f"{short[:77]}..." if len(short) > 80 else short
+
 	def episodeOrderKey(self, item, defaultIndex=0):
 		season = _effective_season(item)
 		episode = item.get("episode")
@@ -779,6 +821,64 @@ class DownloadHelper:
 
 
 downloadHelper = DownloadHelper()
+
+
+class GroupPreviewHelper:
+	def formatDuration(self, seconds):
+		if not seconds or seconds <= 0:
+			return ""
+		hours, minutes = divmod(int(seconds) // 60, 60)
+		return f"{hours}:{minutes:02d} Std." if hours else f"{minutes} Min."
+
+	def groupDuration(self, items):
+		durations = [x.get("duration_sec", 0) for x in items if x.get("duration_sec", 0) > 0]
+		if not durations:
+			return ""
+		low, high = min(durations), max(durations)
+		lowText, highText = self.formatDuration(low), self.formatDuration(high)
+		if lowText == highText:
+			return lowText
+		return f"{low // 60}–{high // 60} Min." if high < 3600 else f"{lowText} – {highText}"
+
+	def description(self, groupName, items, sourceName):
+		groupName = _u(groupName)
+		now = time()
+		singleItem = None
+		if len(items) == 1 and not groupName.startswith(">> Direkte Treffer") and (items[0].get("stream_url_hd") or items[0].get("stream_url_sd")):
+			def normalize(value):
+				return _u(value).replace("–", "-").replace("—", "-").strip().lower()
+
+			candidates = [normalize(groupName)]
+			if sourceName in ("Alle Mediatheken", "Meine Favoriten") and ": " in groupName:
+				candidates.append(normalize(groupName.split(": ", 1)[1]))
+			title = normalize(items[0].get("title", ""))
+			if title and title in candidates:
+				singleItem = items[0]
+		if singleItem is not None:
+			paragraphs = [groupName]
+			duration = _u(singleItem.get("duration", ""))
+			if duration and duration != "Unbekannt":
+				paragraphs.append(f"[{duration}]")
+			paragraphs.append(_u(singleItem.get("description")) or "Keine Beschreibung verfügbar.")
+			timestamp = singleItem.get("timestamp", 0)
+			if timestamp:
+				label = "Geplant" if timestamp > now else "Hinzugefügt"
+				paragraphs.append(f"{label}: {strftime('%d.%m.%y %H:%M', localtime(timestamp))}")
+			return "\n\n".join(paragraphs)
+		past = [x["timestamp"] for x in items if x.get("timestamp", 0) and x["timestamp"] <= now]
+		future = [x["timestamp"] for x in items if x.get("timestamp", 0) and x["timestamp"] > now]
+		lines = [groupName]
+		duration = self.groupDuration(items)
+		if duration:
+			lines.append(f"Laufzeit: {duration}")
+		if past:
+			lines.append(f"Letzter Eintrag: {strftime('%d.%m.%y', localtime(max(past)))}")
+		if future:
+			lines.append(f"Nächster Termin: {strftime('%d.%m.%y', localtime(min(future)))}")
+		return "\n".join(lines)
+
+
+groupPreviewHelper = GroupPreviewHelper()
 
 
 def _episode_label(title_bytes, topic_bytes=None, watched=False, season=None, episode=None, channel=None):
@@ -1208,26 +1308,28 @@ class OeMediathekInfoScreen(LcdIconSummaryMixin, Screen):
 # ------------------------------------------------------------------
 
 def _bg_download_done(fp):
-    """on_done-Callback für Hintergrund-Downloads: konvertiert ggf. zu TS, dann Queue weiter."""
-    fp = _u(fp)
-    if get_auto_convert() and fp and fp.lower().endswith(".mp4"):
-        if _active_downloader is not None:
-            _active_downloader._converting = True
-        convert_mp4_to_ts(fp, on_done=lambda ts: _bg_convert_done(), on_error=lambda e: _queue_next())
-    else:
-        _queue_next()
+	"""on_done-Callback für Hintergrund-Downloads: konvertiert ggf. zu TS, dann Queue weiter."""
+	fp = _u(fp)
+	if get_auto_convert() and fp and fp.lower().endswith(".mp4"):
+		if _active_downloader is not None:
+			_active_downloader._converting = True
+		convert_mp4_to_ts(fp, on_done=lambda ts: _bg_convert_done(), on_error=downloadHelper.convertError)
+	else:
+		downloadHelper.succeededDownloads += 1
+		_queue_next()
 
 
 def _bg_convert_done():
-    if _active_downloader is not None:
-        _active_downloader._converting = False
-    _queue_next()
+	if _active_downloader is not None:
+		_active_downloader._converting = False
+	downloadHelper.succeededDownloads += 1
+	_queue_next()
 
 
 # Retry-Status fuer automatische Wiederholungsversuche nach einem
 # fehlgeschlagenen Download (siehe _queue_error) - wird vom
 # Download-Manager zur Anzeige abgefragt (_oem_download_status).
-_oem_retry_state = {"waiting": False, "until": 0, "attempt": 0, "message": "", "token": 0}
+_oem_retry_state = {"waiting": False, "until": 0, "attempt": 0, "message": "", "token": 0, "max_attempts": downloadHelper.MAX_QUEUE_RETRIES, "last_error": "", "failed_count": 0}
 
 
 def _oem_download_status():
@@ -1260,15 +1362,16 @@ def _cancel_current_download():
 
 
 def _cancel_all_downloads():
-    global _download_queue, _user_cancelled_all
-    _oem_retry_state["token"] += 1
-    _oem_retry_state["waiting"] = False
-    _oem_retry_state["until"] = 0
-    _oem_retry_state["message"] = "Downloads vom Benutzer abgebrochen."
-    _download_queue = []
-    if _active_downloader:
-        _user_cancelled_all = True
-        _active_downloader.cancel()
+	global _download_queue, _user_cancelled_all
+	downloadHelper.resetResults()
+	_oem_retry_state["token"] += 1
+	_oem_retry_state["waiting"] = False
+	_oem_retry_state["until"] = 0
+	_oem_retry_state["message"] = "Downloads vom Benutzer abgebrochen."
+	_download_queue = []
+	if _active_downloader:
+		_user_cancelled_all = True
+		_active_downloader.cancel()
 
 
 def _cancel_queued_download(url):
@@ -1293,6 +1396,18 @@ def _queue_next():
 		if _user_cancelled_all:
 			_bg_download_result = "cancelled"
 			_user_cancelled_all = False
+		elif downloadHelper.failedDownloads:
+			firstTitle, firstReason = downloadHelper.failedDownloads[0]
+			first = f"{firstTitle} ({firstReason})" if firstTitle else firstReason
+			failedCount = len(downloadHelper.failedDownloads)
+			summary = first if failedCount == 1 else f"{failedCount} fehlgeschlagen, u.a. {first}"
+			_bg_download_result = f"err:{summary}"
+			if downloadHelper.succeededDownloads:
+				message = f"{downloadHelper.succeededDownloads} abgeschlossen, {summary}"
+				messageType = _MessageBox.TYPE_WARNING
+			else:
+				message, messageType = summary, _MessageBox.TYPE_ERROR
+			_notify_downloads_done(message, messageType, 8)
 		else:
 			_bg_download_result = "ok"
 			_notify_downloads_done()
@@ -1320,54 +1435,52 @@ def _queue_next():
 		# weitere Downloads erfolgreich laufen.
 		_oem_retry_state["message"] = ""
 		_oem_retry_state["attempt"] = 0
-	except Exception:
+	except Exception as error:
 		_log("_queue_next Fehler: " + _fmt_exc())
+		downloadHelper.recordFailure(item.get("title", ""), downloadHelper.classifyError(error)[1])
 		_queue_next()
 
 
 def _queue_error(msg):
-    """on_error-Callback des Downloaders: Bei einem vermutlich temporaeren
-    Fehler (nicht vom Benutzer abgebrochen, kein 404) wird der Eintrag statt
-    endgueltig aufzugeben mit steigendem Backoff (15/30/60/120s) automatisch
-    erneut versucht. _bg_download_result bleibt dabei bewusst unveraendert,
-    da die Queue noch nicht wirklich fertig/gescheitert ist."""
-    global _active_downloader, _download_queue, _bg_download_result, _user_cancelled_all
-    text = _u(msg)
-    active = _active_downloader
-    item = getattr(active, "_oem_queue_item", None) if active else None
-    _active_downloader = None
-    low = text.lower()
-    # Verbindungsabbrueche sind wiederholbare Fehler, keine Benutzerabbrueche.
-    cancelled = _user_cancelled_all or bool(getattr(active, "_cancelled", False))
-    permanent = "404" in low
-    if isinstance(item, dict) and not cancelled and not permanent:
-        item = dict(item)
-        retry = int(item.get("_oem_retry_count", 0)) + 1
-        item["_oem_retry_count"] = retry
-        delay = min(120, 15 * (2 ** min(retry - 1, 3)))
-        _download_queue.insert(0, item)
-        _oem_retry_state["token"] += 1
-        token = _oem_retry_state["token"]
-        _oem_retry_state["waiting"] = True
-        _oem_retry_state["until"] = time() + delay
-        _oem_retry_state["attempt"] = retry
-        _oem_retry_state["message"] = "Download fehlgeschlagen, neuer Versuch in %d Sekunden." % delay
+	"""Retry temporary errors at most three times, then continue with the queue."""
+	global _active_downloader
+	text = _u(msg)
+	active = _active_downloader
+	item = getattr(active, "_oem_queue_item", None) if active else None
+	title = _u(item.get("title")) if isinstance(item, dict) else _u(getattr(active, "title", ""))
+	_active_downloader = None
+	cancelled = _user_cancelled_all or bool(getattr(active, "_cancelled", False))
+	if not cancelled:
+		permanent, reason = downloadHelper.classifyError(text)
+		if isinstance(item, dict):
+			item = dict(item)
+			retry = int(item.get("_oem_retry_count", 0)) + 1
+			if not permanent and retry <= downloadHelper.MAX_QUEUE_RETRIES:
+				item["_oem_retry_count"] = retry
+				delay = 15 * (2 ** (retry - 1))
+				_download_queue.insert(0, item)
+				_oem_retry_state["token"] += 1
+				token = _oem_retry_state["token"]
+				_oem_retry_state.update(waiting=True, until=time() + delay, attempt=retry, max_attempts=downloadHelper.MAX_QUEUE_RETRIES)
+				_oem_retry_state["message"] = f"Download fehlgeschlagen, neuer Versuch in {delay} Sekunden."
 
-        def _retry_later():
-            if _oem_retry_state.get("waiting") and _oem_retry_state.get("token") == token:
-                _oem_retry_state["waiting"] = False
-                _oem_retry_state["until"] = 0
-                _oem_retry_state["message"] = "Automatischer Retry wird gestartet ..."
-                _queue_next()
-        timer = Timer(delay, _retry_later)
-        timer.daemon = True
-        timer.start()
-        return
-    _bg_download_result = "err:" + text
-    _oem_retry_state["waiting"] = False
-    _oem_retry_state["until"] = 0
-    _oem_retry_state["message"] = "Download fehlgeschlagen: %s" % text
-    _queue_next()
+				def retryLater():
+					if _oem_retry_state.get("waiting") and _oem_retry_state.get("token") == token:
+						_oem_retry_state["waiting"] = False
+						_oem_retry_state["until"] = 0
+						_oem_retry_state["message"] = "Automatischer Retry wird gestartet ..."
+						_queue_next()
+
+				timer = Timer(delay, retryLater)
+				timer.daemon = True
+				timer.start()
+				return
+		downloadHelper.recordFailure(title, reason)
+	else:
+		_oem_retry_state["message"] = f"Download abgebrochen: {title}" if title else "Download abgebrochen."
+	_oem_retry_state["waiting"] = False
+	_oem_retry_state["until"] = 0
+	_queue_next()
 
 
 def _oem_queue_size_probe(item):
@@ -1395,6 +1508,8 @@ def _enqueue_download(title, url, topic, description, duration, target_dir=None,
 	global _active_downloader, _download_queue
 	if _is_download_pending(url):
 		return "duplicate"
+	if _active_downloader is None and not _download_queue and not _oem_retry_state.get("waiting"):
+		downloadHelper.resetResults()
 	entry = {
 		"title": title,
 		"url": url,
@@ -1432,43 +1547,42 @@ def _is_download_pending(url):
     return False
 
 
-def _fire_download_notification():
-    """Läuft auf dem Enigma2-Hauptthread — zeigt Popup wenn Plugin geschlossen ist."""
-    if _plugin_open:
-        return
-    try:
-        from Tools.Notifications import AddPopup, current_notifications
-        _id = "oemediathek_dl_done"
-        AddPopup("Alle Downloads abgeschlossen", _MessageBox.TYPE_INFO, timeout=5, id=_id)
+def _fire_download_notification(message="Alle Downloads abgeschlossen", messageType=None, timeout=5):
+	"""Läuft auf dem Enigma2-Hauptthread — zeigt Popup wenn Plugin geschlossen ist."""
+	if _plugin_open:
+		return
+	try:
+		from Tools.Notifications import AddPopup, current_notifications  # Optional notification API; read its current state when opening the popup.
+		_id = "oemediathek_dl_done"
+		AddPopup(message, messageType if messageType is not None else _MessageBox.TYPE_INFO, timeout=timeout, id=_id)
 
-        def _set_title():
-            global _notify_title_timers
-            _notify_title_timers = []
-            for entry in current_notifications:
-                try:
-                    if entry[0] == _id:
-                        entry[1].origTitle = "ÖR Mediathek"
-                        entry[1].setTitle("ÖR Mediathek")
-                except Exception:
-                    pass
+		def _set_title():
+			global _notify_title_timers
+			_notify_title_timers = []
+			for entry in current_notifications:
+				try:
+					if entry[0] == _id:
+						entry[1].origTitle = "ÖR Mediathek"
+						entry[1].setTitle("ÖR Mediathek")
+				except Exception:
+					pass
 
-        t = eTimer()
-        t.callback.append(_set_title)
-        t.start(100, True)
-        _notify_title_timers.append(t)
-    except Exception:
-        pass
+		t = eTimer()
+		t.callback.append(_set_title)
+		t.start(100, True)
+		_notify_title_timers.append(t)
+	except Exception:
+		pass
 
 
-def _notify_downloads_done():
-    """Wird aus dem Download-Thread aufgerufen — wechselt auf den Hauptthread."""
-    if _plugin_open:
-        return
-    try:
-        from twisted.internet import reactor
-        reactor.callFromThread(_fire_download_notification)
-    except Exception:
-        pass
+def _notify_downloads_done(message="Alle Downloads abgeschlossen", messageType=None, timeout=5):
+	"""Wird aus dem Download-Thread aufgerufen — wechselt auf den Hauptthread."""
+	if _plugin_open:
+		return
+	try:
+		reactor.callFromThread(_fire_download_notification, message, messageType, timeout)
+	except Exception:
+		pass
 
 
 # ------------------------------------------------------------------
@@ -3833,14 +3947,15 @@ class OeMediathekScreen(LcdIconSummaryMixin, Screen):
 	def _update_desc(self):
 		global _bg_download_result
 		if _bg_download_result is not None:
-			result = _bg_download_result
+			result = _u(_bg_download_result)
 			_bg_download_result = None
 			if result == "ok":
 				self["status_label"].setText(_b("Alle Downloads abgeschlossen!"))
 			elif result == "cancelled":
 				self["status_label"].setText(_b("Downloads abgebrochen"))
 			else:
-				self._show_toast("Download fehlgeschlagen!", added=False)
+				reason = result[4:] if result.startswith("err:") else result
+				self._show_toast(f"Fehlgeschlagen: {reason}", added=False)
 		try:
 			idx = self._get_list_index()
 			if idx is None or idx < 0:
@@ -3860,24 +3975,7 @@ class OeMediathekScreen(LcdIconSummaryMixin, Screen):
 					real_idx = idx - offset
 					if real_idx < len(self.groups_filtered):
 						gname, gitems = self.groups_filtered[real_idx]
-						try:
-							gname_str = _u(gname)
-						except Exception:
-							gname_str = str(gname)
-						import time as _time
-						_now = _time.time()
-						past_ts = [it.get("timestamp", 0) for it in gitems if it.get("timestamp", 0) and it.get("timestamp", 0) <= _now]
-						future_ts = [it.get("timestamp", 0) for it in gitems if it.get("timestamp", 0) and it.get("timestamp", 0) > _now]
-
-						def _fmt_ts(ts):
-							t = _time.localtime(ts)
-							return "%02d.%02d.%02d" % (t.tm_mday, t.tm_mon, t.tm_year % 100)
-						lines = [gname_str]
-						if past_ts:
-							lines.append("Letzter Eintrag: " + _fmt_ts(max(past_ts)))
-						if future_ts:
-							lines.append("Nächster Termin: " + _fmt_ts(min(future_ts)))
-						self["description_text"].setText(_b("\n".join(lines)))
+						self["description_text"].setText(groupPreviewHelper.description(gname, gitems, self.source_name))
 					else:
 						self["description_text"].setText(_b(""))
 				else:
@@ -4395,7 +4493,8 @@ class OeMediathekScreen(LcdIconSummaryMixin, Screen):
 					# Sender-Prefix aus dem API-group_key herausrechnen (z.B. "ARD: Sportschau" → "Sportschau"),
 					# damit der Vergleich auch ohne Channel-Filter funktioniert (A-Z bei "Alle Mediatheken").
 					ig_pure = ig_str.split(": ", 1)[-1] if ": " in ig_str else ig_str
-					if ig_str == (pure_topic if ch else raw_str) or ig_pure == pure_topic:
+					itemTopic = _u(item.get("topic", ""))
+					if ig_str == (pure_topic if ch else raw_str) or ig_pure == pure_topic or (itemTopic and itemTopic == pure_topic):
 						exact_items.append(item)
 				api_offset += PAGE_SIZE
 				last_res_full = (raw_cnt >= PAGE_SIZE)
@@ -4830,13 +4929,14 @@ class OeMediathekScreen(LcdIconSummaryMixin, Screen):
 					topic = _u(item.get("group") or groupName) if groupName.startswith(">> Direkte Treffer") else groupName
 					title = _download_title(item["title"], item.get("season"), item.get("episode"))
 					website = _u(item.get("url_website", ""))
+					subtitleUrl = _u(item.get("url_subtitle", ""))
 					try:
 						finalUrl = (resolve_uhd_url_via_document_api(website) if website else None) or resolve_uhd_url(base)
 					except Exception:
 						finalUrl = base
 
-					def enqueue(title=title, url=finalUrl, topic=topic, description=description, duration=duration):
-						state = _enqueue_download(title, url, topic, description, duration, target_dir=targetDir)
+					def enqueue(title=title, url=finalUrl, topic=topic, description=description, duration=duration, subtitleUrl=subtitleUrl):
+						state = _enqueue_download(title, url, topic, description, duration, target_dir=targetDir, subtitleUrl=subtitleUrl)
 						oneDone(state)
 					reactor.callFromThread(enqueue)
 
@@ -6070,6 +6170,8 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 		self._sort_az = False
 		self._shows_orig = []
 		self._dot_pix = None
+		self.preRefreshCount = None
+		self.refreshNote = None
 
 		for i in range(_LIST_ROWS):
 			try:
@@ -6148,7 +6250,13 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 			_log("ZDF UHD Ladefehler: " + str(err))
 		else:
 			n = len(shows)
-			self["status_label"].setText(_b(str(n) + " Sendung" + ("en" if n != 1 else "")))
+			count = uhdHelper.getCount()
+			status = f"{n} Sendung{'en' if n != 1 else ''}"
+			if count > 0:
+				status += f" · {count} {'Eintrag' if count == 1 else 'Einträge'}"
+			if self.refreshNote:
+				status += f" {self.refreshNote}"
+			self["status_label"].setText(status)
 			self._set_list([self._show_label(s) for s in shows])
 			self._update_hint_page()
 		self._update_dots()
@@ -6249,6 +6357,8 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 		if self._updating:
 			return
 		self._updating = True
+		self.preRefreshCount = uhdHelper.getCount()
+		self.refreshNote = None
 		self["actions"].setEnabled(False)
 		self["hint_red"].setText(_b("Aktualisiere..."))
 		self["status_label"].setText(_b("Aktualisiere UHD-Liste..."))
@@ -6267,9 +6377,13 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 			self["actions"].setEnabled(True)
 			self["hint_red"].setText(_b("Aktualisieren"))
 			if err:
+				self.refreshNote = None
 				self["status_label"].setText(_b("Fehler: " + str(err)[:40]))
 			else:
-				self["status_label"].setText(_b("%d Einträge aktualisiert" % count))
+				if self.preRefreshCount is not None:
+					delta = count - self.preRefreshCount
+					self.refreshNote = f"({delta:+d})" if delta else "(aktuell)"
+				self["status_label"].setText(f"{count} Einträge aktualisiert")
 				t = Thread(target=self._fetch)
 				t.daemon = True
 				t.start()

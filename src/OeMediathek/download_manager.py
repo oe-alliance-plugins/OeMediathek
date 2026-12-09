@@ -195,11 +195,15 @@ class OeMediathekDownloadManagerScreen(Screen):
 			queue_summary = self._oem_queue_summary(queue)
 			if status.get("waiting"):
 				remaining = max(0, int(status.get("until", 0) - time() + 0.999))
-				self["queue_head"].setText(_b("Warteschlange:  |  %s  |  Retry in %d Sek. (Versuch %d)" % (queue_summary, remaining, status.get("attempt", 0))))
+				self["queue_head"].setText(f"Warteschlange:  |  {queue_summary}  |  Retry in {remaining} Sek. (Versuch {status.get('attempt', 0)}/{status.get('max_attempts', 3)})")
 				self["hint_yellow"].setText(_b("Jetzt erneut versuchen"))
 			else:
 				message = status.get("message", "")
 				suffix = ("  |  " + message) if message else ""
+				failedCount = status.get("failed_count", 0)
+				if failedCount:
+					lastError = _b(status.get("last_error", ""))
+					suffix += f"  |  {failedCount} fehlgeschlagen" + (f": {lastError}" if lastError else "")
 				self["queue_head"].setText(_b("Warteschlange:  |  %s%s" % (queue_summary, suffix)))
 				self["hint_yellow"].setText(_b(""))
 

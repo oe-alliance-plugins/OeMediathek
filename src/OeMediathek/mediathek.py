@@ -4,11 +4,12 @@
 
 import io
 import json
-from json import load
+from json import load, loads
 import os
 from os.path import exists
 import re as _re
 import threading
+from threading import Thread
 import time
 from urllib.request import Request, urlopen
 
@@ -378,9 +379,11 @@ def _mvw_query(channel=None, size=100, offset=0, search_term=None, min_duration=
 			"stream_url_sd": _s(url_sd),
 			"description": _s(desc),
 			"duration": _s(duration_str),
+			"duration_sec": duration,
 			"timestamp": ts,
 			"url_website": _s(entry.get("url_website") or ""),
 			"url_subtitle": _s(entry.get("url_subtitle") or ""),
+			"topic": _s(topic or ""),
 		})
 
 	items = _dedupe_by_url(items)
@@ -919,43 +922,62 @@ def _find_uhd_streams_in(obj):
     return result
 
 
-def resolve_uhd_url_via_document_api(url_website, with_meta=False):
-    """ZDF Document API → exakte _p72v (4K) / _p71v (1080p HDR) URL. Gibt None bei Fehler.
-    Mit with_meta=True wird stattdessen (url, season, episode) zurueckgegeben -
-    season/episode sind None, falls ZDF sie fuer diese Sendung nicht pflegt
-    (nur bei manchen Serien wie "Die Bergretter" vorhanden, siehe [[project_zdf_uhd]])."""
-    empty = (None, None, None) if with_meta else None
-    if not url_website:
-        return empty
-    ws = url_website if isinstance(url_website, str) else url_website.decode("utf-8", "replace")
-    canonical = ws.rstrip("/").split("/")[-1]
-    if not canonical:
-        return empty
-    api_url = "https://zdf-prod-futura.zdf.de/mediathekV2/document/" + canonical
-    try:
-        req = Request(api_url)
-        resp = urlopen(req, timeout=5, context=_ssl_context) if _ssl_context else urlopen(req, timeout=5)
-        data = json.loads(resp.read().decode("utf-8"))
-        streams = _find_uhd_streams_in(data)
-        uhd = [u for u in streams if "_p72v" in u or "_p71v" in u]
-        if not uhd:
-            return empty
-        main = [u for u in uhd if "_a1a2_" in u]
-        url = main[0] if main else uhd[0]
-        if not with_meta:
-            return url
-        doc = data.get("document", {}) if isinstance(data, dict) else {}
-        season = episode = None
-        try:
-            if doc.get("seasonNumber") is not None:
-                season = int(doc.get("seasonNumber"))
-            if doc.get("episodeNumber") is not None:
-                episode = int(doc.get("episodeNumber"))
-        except (TypeError, ValueError):
-            season = episode = None
-        return url, season, episode
-    except Exception:
-        return empty
+def resolve_uhd_url_via_document_api(url_website, with_meta=False, withFsk=False):
+	"""Resolve UHD/HDR URLs, optionally returning metadata and FSK availability."""
+	empty = (None, None, None, False) if with_meta and withFsk else (None, None, None) if with_meta else None
+	canonical = _s(url_website).rstrip("/").split("/")[-1]
+	if not canonical:
+		return empty
+	response = None
+	try:
+		request = Request(f"https://zdf-prod-futura.zdf.de/mediathekV2/document/{canonical}")
+		response = urlopen(request, timeout=5, context=_ssl_context) if _ssl_context else urlopen(request, timeout=5)
+		data = loads(_decode_bytes(response.read()))
+		document = data.get("document", {}) if isinstance(data, dict) else {}
+		fskBlocked = bool(document.get("fskCheck"))
+		season = episode = None
+		if with_meta:
+			try:
+				if document.get("seasonNumber") is not None:
+					season = int(document["seasonNumber"])
+				if document.get("episodeNumber") is not None:
+					episode = int(document["episodeNumber"])
+			except (TypeError, ValueError):
+				season = episode = None
+		streams = [_s(x) for x in _find_uhd_streams_in(data)]
+		uhd = [x for x in streams if "_p72v" in x or "_p71v" in x]
+		if not uhd:
+			return (None, season, episode, fskBlocked) if with_meta and withFsk else empty
+		main = [x for x in uhd if "_a1a2_" in x]
+		url = main[0] if main else uhd[0]
+		if not with_meta:
+			return url
+		return (url, season, episode, False) if withFsk else (url, season, episode)
+	except Exception:
+		return empty
+	finally:
+		if response is not None:
+			response.close()
+
+
+class UhdHelper:
+	def getCount(self):
+		return len(_load_uhd_static().get("episodes", []))
+
+	def headOk(self, url):
+		response = None
+		try:
+			request = Request(_s(url), method="HEAD")
+			response = urlopen(request, timeout=5, context=_ssl_context) if _ssl_context else urlopen(request, timeout=5)
+			return response.getcode() == 200
+		except Exception:
+			return False
+		finally:
+			if response is not None:
+				response.close()
+
+
+uhdHelper = UhdHelper()
 
 
 def get_zdf_uhd_topic_episodes(topic, offset=0, size=100, search_term=None, min_duration=0, sort_by="timestamp"):
@@ -1040,272 +1062,289 @@ def get_zdf_uhd_topic_quality(topic):
 
 
 def get_zdf_uhd_static_episodes(topic, search_term=None):
-    """Gibt Episoden für ein Topic aus der statischen Liste im mediathek.py-internen Format zurück."""
-    results = []
-    all_episodes = _load_uhd_static()["episodes"]
+	"""Gibt Episoden für ein Topic aus der statischen Liste im mediathek.py-internen Format zurück."""
+	results = []
+	all_episodes = _load_uhd_static()["episodes"]
 
-    matched_topic = _match_static_topic(topic) or _s(topic)
-    exact_entries = [e for e in all_episodes if e.get("topic", "") == matched_topic]
+	matched_topic = _match_static_topic(topic) or _s(topic)
+	exact_entries = [e for e in all_episodes if e.get("topic", "") == matched_topic]
 
-    for entry in exact_entries:
-        if entry.get("topic", "") != matched_topic:
-            continue
-        title = entry.get("title", "")
-        if search_term:
-            st = search_term if isinstance(search_term, str) else search_term.decode("utf-8", "replace")
-            if st.lower() not in title.lower():
-                continue
-        uhd_url = entry.get("uhd_url", "")
-        ts = entry.get("timestamp", 0)
-        try:
-            ts = int(ts)
-        except Exception:
-            ts = 0
-        quality = "4K HDR" if "_p72v" in uhd_url else "1080p HDR" if "_p71v" in uhd_url else ""
-        results.append({
-            "title": _s(title),
-            "group": _s(topic),
-            "channel": _s("ZDF UHD"),
-            "stream_url_hd": _s(uhd_url),
-            "stream_url_sd": _s(""),
-            "description": _s(""),
-            "duration": _s(""),
-            "quality": _s(quality),
-            "timestamp": ts,
-            "url_website": _s(entry.get("web_url") or ""),
-            "season": entry.get("season"),
-            "episode": entry.get("episode"),
-        })
-    results.sort(key=lambda x: x["timestamp"], reverse=True)
+	for entry in exact_entries:
+		if entry.get("topic", "") != matched_topic:
+			continue
+		title = entry.get("title", "")
+		if search_term:
+			st = search_term if isinstance(search_term, str) else search_term.decode("utf-8", "replace")
+			if st.lower() not in title.lower():
+				continue
+		uhd_url = entry.get("uhd_url", "")
+		ts = entry.get("timestamp", 0)
+		try:
+			ts = int(ts)
+		except Exception:
+			ts = 0
+		quality = "4K HDR" if "_p72v" in uhd_url else "1080p HDR" if "_p71v" in uhd_url else ""
+		results.append({
+			"title": _s(title),
+			"group": _s(topic),
+			"channel": _s("ZDF UHD"),
+			"stream_url_hd": _s(uhd_url),
+			"stream_url_sd": _s(""),
+			"description": _s(""),
+			"duration": _s(""),
+			"quality": _s(quality),
+			"timestamp": ts,
+			"url_website": _s(entry.get("web_url") or ""),
+			"url_subtitle": "",
+			"season": entry.get("season"),
+			"episode": entry.get("episode"),
+		})
+	results.sort(key=lambda x: x["timestamp"], reverse=True)
 
-    # Beschreibung und Laufzeit aus MediathekViewWeb nachladen
-    if results:
-        try:
-            mvw_items, _, _ = _mvw_query(channel="ZDF", size=100, topic_filter=topic)
-            if not mvw_items:
-                mvw_items, _, _ = _mvw_query("ZDF", 100, 0, topic, 0, "timestamp",
-                                             search_fields=["title"])
-            if not mvw_items:
-                # Langer Topic-Name wie "Schatzinseln im Pazifik – Leben mit dem Ozean"
-                # → nur Präfix bis zum ersten " – " / " - " verwenden
-                for sep in (" – ", " - "):
-                    if sep in topic:
-                        short = topic.split(sep)[0].strip()
-                        mvw_items, _, _ = _mvw_query("ZDF", 100, 0, short, 0, "timestamp",
-                                                     search_fields=["title"])
-                        if mvw_items:
-                            break
-            mvw_titles = []
-            for item in mvw_items:
-                t = item.get("title", "")
-                if isinstance(t, bytes):
-                    t = t.decode("utf-8", "replace")
-                mvw_titles.append((t.lower(), item))
-            for ep in results:
-                ep_title = ep["title"]
-                if isinstance(ep_title, bytes):
-                    ep_title = ep_title.decode("utf-8", "replace")
-                ep_lower = ep_title.strip().lower()
-                mvw = None
-                for mvw_lower, item in mvw_titles:
-                    if mvw_lower == ep_lower or mvw_lower.startswith(ep_lower + " ") or ep_lower.startswith(mvw_lower + " "):
-                        mvw = item
-                        break
-                # Kein Folgen-Match: ersten MVW-Eintrag als Topic-Beschreibung verwenden
-                # Laufzeit dabei NICHT übernehmen (kann Teaser-Länge sein)
-                if mvw is None and mvw_titles:
-                    desc = mvw_titles[0][1].get("description", "")
-                    if desc:
-                        ep["description"] = desc
-                elif mvw:
-                    desc = mvw.get("description", "")
-                    if desc:
-                        ep["description"] = desc
-                    dur = mvw.get("duration", "")
-                    if dur:
-                        ep["duration"] = dur
-        except Exception:
-            pass
+	# Beschreibung und Laufzeit aus MediathekViewWeb nachladen
+	if results:
+		try:
+			mvw_items, _, _ = _mvw_query(channel="ZDF", size=100, topic_filter=topic)
+			if not mvw_items:
+				mvw_items, _, _ = _mvw_query("ZDF", 100, 0, topic, 0, "timestamp", search_fields=["title"])
+			if not mvw_items:
+				# Langer Topic-Name wie "Schatzinseln im Pazifik – Leben mit dem Ozean"
+				# → nur Präfix bis zum ersten " – " / " - " verwenden
+				for sep in (" – ", " - "):
+					if sep in topic:
+						short = topic.split(sep)[0].strip()
+						mvw_items, _, _ = _mvw_query("ZDF", 100, 0, short, 0, "timestamp", search_fields=["title"])
+						if mvw_items:
+							break
+			mvw_titles = []
+			for item in mvw_items:
+				t = item.get("title", "")
+				if isinstance(t, bytes):
+					t = t.decode("utf-8", "replace")
+				mvw_titles.append((t.lower(), item))
+			for ep in results:
+				ep_title = ep["title"]
+				if isinstance(ep_title, bytes):
+					ep_title = ep_title.decode("utf-8", "replace")
+				ep_lower = ep_title.strip().lower()
+				mvw = None
+				for mvw_lower, item in mvw_titles:
+					if mvw_lower == ep_lower or mvw_lower.startswith(ep_lower + " ") or ep_lower.startswith(mvw_lower + " "):
+						mvw = item
+						break
+				# Kein Folgen-Match: ersten MVW-Eintrag als Topic-Beschreibung verwenden
+				# Laufzeit dabei NICHT übernehmen (kann Teaser-Länge sein)
+				if mvw is None and mvw_titles:
+					desc = mvw_titles[0][1].get("description", "")
+					if desc:
+						ep["description"] = desc
+				elif mvw:
+					desc = mvw.get("description", "")
+					if desc:
+						ep["description"] = desc
+					dur = mvw.get("duration", "")
+					if dur:
+						ep["duration"] = dur
+					subtitleUrl = _s(mvw.get("url_subtitle", ""))
+					if subtitleUrl:
+						ep["url_subtitle"] = subtitleUrl
+		except Exception:
+			pass
 
-    return results, len(results), len(results)
+	return results, len(results), len(results)
 
 
 def refresh_uhd_static():
-    """Aktualisiert zdf_uhd_static.json per ZDF GraphQL + Document API + HEAD-Check.
-    Gibt (anzahl_episoden, fehler_string_oder_None) zurück."""
-    import threading as _thr
+	"""Aktualisiert zdf_uhd_static.json per ZDF GraphQL + Document API + HEAD-Check.
+	Gibt (anzahl_episoden, fehler_string_oder_None) zurück."""
+	oldEpisodes = _load_uhd_static().get("episodes", [])
+	old_count = len(oldEpisodes)
+	oldByKey = {(_s(x.get("topic", "")).strip().lower(), _s(x.get("title", "")).strip().lower()): x for x in oldEpisodes if x.get("uhd_url")}
 
-    old_count = len(_load_uhd_static().get("episodes", []))
+	try:
+		# Token
+		token_url = "https://zdf-prod-futura.zdf.de/mediathekV2/token"
+		req = Request(token_url, headers={"User-Agent": "Mozilla/5.0"})
+		resp = urlopen(req, timeout=10, context=_ssl_context) if _ssl_context else urlopen(req, timeout=10)
+		tok_data = json.loads(resp.read().decode("utf-8"))
+		token = tok_data["type"] + " " + tok_data["token"]
+		_log("refresh_uhd_static: Token erhalten")
 
-    try:
-        # Token
-        token_url = "https://zdf-prod-futura.zdf.de/mediathekV2/token"
-        req = Request(token_url, headers={"User-Agent": "Mozilla/5.0"})
-        resp = urlopen(req, timeout=10, context=_ssl_context) if _ssl_context else urlopen(req, timeout=10)
-        tok_data = json.loads(resp.read().decode("utf-8"))
-        token = tok_data["type"] + " " + tok_data["token"]
-        _log("refresh_uhd_static: Token erhalten")
+		# GraphQL: UHD-Kollektion mit Canonicals
+		graphql_url = "https://api.zdf.de/graphql"
+		gql = (
+			'{ metaCollectionContent(collectionId: "streaming_option-uhd"'
+			' input: { appId: "ffw-mt-web-32276a07" pagination: { first: 50 }'
+			' user: { abGroup: "gruppe-b", userSegment: "" } })'
+			' { smartCollections { title __typename'
+			' ... on ISeriesSmartCollection { episodes { nodes { title canonical } } }'
+			' ... on MovieSmartCollection { video { title canonical } } } } }'
+		)
+		body = json.dumps({"query": gql})
+		if isinstance(body, str):
+			body = body.encode("utf-8")
+		req = Request(graphql_url, data=body, headers={
+			"User-Agent": "Mozilla/5.0",
+			"Content-Type": "application/json",
+			"Api-Auth": token,
+			"Apollo-Require-Preflight": "True",
+		})
+		resp = urlopen(req, timeout=10, context=_ssl_context) if _ssl_context else urlopen(req, timeout=10)
+		raw_graphql = resp.read().decode("utf-8")
+		cols = json.loads(raw_graphql).get("data", {}).get("metaCollectionContent", {}).get("smartCollections", [])
+		_log("refresh_uhd_static: GraphQL lieferte %d Collections" % len(cols))
 
-        # GraphQL: UHD-Kollektion mit Canonicals
-        graphql_url = "https://api.zdf.de/graphql"
-        gql = ('{ metaCollectionContent(collectionId: "streaming_option-uhd"'
-               ' input: { appId: "ffw-mt-web-32276a07" pagination: { first: 50 }'
-               ' user: { abGroup: "gruppe-b", userSegment: "" } })'
-               ' { smartCollections { title __typename'
-               ' ... on ISeriesSmartCollection { episodes { nodes { title canonical } } }'
-               ' ... on MovieSmartCollection { video { title canonical } } } } }')
-        body = json.dumps({"query": gql})
-        if isinstance(body, str):
-            body = body.encode("utf-8")
-        req = Request(graphql_url, data=body, headers={
-            "User-Agent": "Mozilla/5.0",
-            "Content-Type": "application/json",
-            "Api-Auth": token,
-            "Apollo-Require-Preflight": "True",
-        })
-        resp = urlopen(req, timeout=10, context=_ssl_context) if _ssl_context else urlopen(req, timeout=10)
-        raw_graphql = resp.read().decode("utf-8")
-        cols = json.loads(raw_graphql).get("data", {}).get("metaCollectionContent", {}).get("smartCollections", [])
-        _log("refresh_uhd_static: GraphQL lieferte %d Collections" % len(cols))
+		episodes = []
+		graphql_topics = set()
+		for sc in cols:
+			topic = sc.get("title", "")
+			graphql_topics.add(topic)
+			if sc.get("__typename") == "MovieSmartCollection":
+				v = sc.get("video") or {}
+				if v.get("canonical"):
+					episodes.append({"topic": topic, "title": v.get("title") or topic, "canonical": v["canonical"]})
+			else:
+				for node in sc.get("episodes", {}).get("nodes", []):
+					if node.get("canonical") and "audiodeskription" not in node.get("title", "").lower():
+						episodes.append({"topic": topic, "title": node.get("title", ""), "canonical": node["canonical"]})
+		_log("refresh_uhd_static: %d Episoden aus GraphQL (%d Topics), frage Document API ab" % (len(episodes), len(graphql_topics)))
 
-        episodes = []
-        graphql_topics = set()
-        for sc in cols:
-            topic = sc.get("title", "")
-            graphql_topics.add(topic)
-            if sc.get("__typename") == "MovieSmartCollection":
-                v = sc.get("video") or {}
-                if v.get("canonical"):
-                    episodes.append({"topic": topic, "title": v.get("title") or topic, "canonical": v["canonical"]})
-            else:
-                for node in sc.get("episodes", {}).get("nodes", []):
-                    if node.get("canonical") and "audiodeskription" not in node.get("title", "").lower():
-                        episodes.append({"topic": topic, "title": node.get("title", ""), "canonical": node["canonical"]})
-        _log("refresh_uhd_static: %d Episoden aus GraphQL (%d Topics), frage Document API ab" % (len(episodes), len(graphql_topics)))
+		# Document API parallel per Threads
+		verified = [None] * len(episodes)
+		fskTopics = [None] * len(episodes)
+		fskPreserved = [False] * len(episodes)
+		_doc_api_fail_count = [0]
 
-        # Document API parallel per Threads
-        verified = [None] * len(episodes)
-        _doc_api_fail_count = [0]
+		def _resolve(args):
+			i, ep = args
+			url, season, episode, fskBlocked = resolve_uhd_url_via_document_api(ep["canonical"], with_meta=True, withFsk=True)
+			if url:
+				verified[i] = {"topic": ep["topic"], "title": ep["title"], "web_url": "", "uhd_url": url, "timestamp": 0, "season": season, "episode": episode}
+			elif fskBlocked:
+				fskTopics[i] = ep["topic"]
+				key = (_s(ep["topic"]).strip().lower(), _s(ep["title"]).strip().lower())
+				cached = oldByKey.get(key)
+				if cached and uhdHelper.headOk(cached["uhd_url"]):
+					preserved = dict(cached)
+					if season is not None:
+						preserved["season"] = season
+					if episode is not None:
+						preserved["episode"] = episode
+					verified[i] = preserved
+					fskPreserved[i] = True
+				else:
+					_doc_api_fail_count[0] += 1
+			else:
+				_doc_api_fail_count[0] += 1
+		threads = []
+		for i, ep in enumerate(episodes):
+			t = Thread(target=_resolve, args=((i, ep),))
+			t.daemon = True
+			threads.append(t)
+		for batch_start in range(0, len(threads), 20):
+			batch = threads[batch_start:batch_start + 20]
+			for t in batch:
+				t.start()
+			for t in batch:
+				t.join()
+		fskBlockedTopics = {x for x in fskTopics if x}
+		preservedCount = sum(fskPreserved)
+		verified = [v for v in verified if v]
+		_log(f"refresh_uhd_static: Document API: {len(verified) - preservedCount} verifiziert, {preservedCount} FSK-Cache erhalten, {_doc_api_fail_count[0]} ohne UHD/HDR-Stream oder Fehler")
 
-        def _resolve(args):
-            i, ep = args
-            url, season, episode = resolve_uhd_url_via_document_api(ep["canonical"], with_meta=True)
-            if url:
-                verified[i] = {"topic": ep["topic"], "title": ep["title"],
-                               "web_url": "", "uhd_url": url, "timestamp": 0,
-                               "season": season, "episode": episode}
-            else:
-                _doc_api_fail_count[0] += 1
-        threads = []
-        for i, ep in enumerate(episodes):
-            t = _thr.Thread(target=_resolve, args=((i, ep),))
-            t.daemon = True
-            threads.append(t)
-        for batch_start in range(0, len(threads), 20):
-            batch = threads[batch_start:batch_start + 20]
-            for t in batch:
-                t.start()
-            for t in batch:
-                t.join()
-        verified = [v for v in verified if v]
-        _log("refresh_uhd_static: Document API: %d verifiziert, %d ohne UHD/HDR-Stream oder Fehler" %
-             (len(verified), _doc_api_fail_count[0]))
+		# Phase 2: EXTRA_THEMEN per MVW + HEAD-Check
+		_HDR_SUFFIXES = ["_4692k_p72v16.mp4", "_2892k_p71v16.mp4"]
+		extra = [t for t in _UHD_EXTRA_THEMEN if t not in graphql_topics]
+		for topic in extra:
+			mvw_items, _, _ = _mvw_query(channel="ZDF", topic_filter=topic, size=100)
+			extra_candidates = []
+			seen_urls = set()
+			for item in mvw_items:
+				url_hd = item.get("stream_url_hd", "")
+				if isinstance(url_hd, bytes):
+					url_hd = url_hd.decode("utf-8", "replace")
+				if not url_hd or "akamaihd.net" not in url_hd or url_hd in seen_urls:
+					continue
+				seen_urls.add(url_hd)
+				title_b = item.get("title", "")
+				title_s = title_b.decode("utf-8", "replace") if isinstance(title_b, bytes) else title_b
+				if "audiodeskription" in title_s.lower():
+					continue
+				extra_candidates.append((topic, title_s, url_hd, item.get("timestamp", 0)))
 
-        # Phase 2: EXTRA_THEMEN per MVW + HEAD-Check
-        _HDR_SUFFIXES = ["_4692k_p72v16.mp4", "_2892k_p71v16.mp4"]
-        extra = [t for t in _UHD_EXTRA_THEMEN if t not in graphql_topics]
-        for topic in extra:
-            mvw_items, _, _ = _mvw_query(channel="ZDF", topic_filter=topic, size=100)
-            extra_candidates = []
-            seen_urls = set()
-            for item in mvw_items:
-                url_hd = item.get("stream_url_hd", "")
-                if isinstance(url_hd, bytes):
-                    url_hd = url_hd.decode("utf-8", "replace")
-                if not url_hd or "akamaihd.net" not in url_hd or url_hd in seen_urls:
-                    continue
-                seen_urls.add(url_hd)
-                title_b = item.get("title", "")
-                title_s = title_b.decode("utf-8", "replace") if isinstance(title_b, bytes) else title_b
-                if "audiodeskription" in title_s.lower():
-                    continue
-                extra_candidates.append((topic, title_s, url_hd, item.get("timestamp", 0)))
+			def _head_check(args):
+				topic2, title2, url2, ts2 = args
+				for suffix in _HDR_SUFFIXES:
+					candidate = _re.sub(r"_\d+k_p\d+v\d+\.mp4$", suffix, url2)
+					if candidate == url2:
+						continue
+					try:
+						req2 = Request(candidate)
+						req2.get_method = lambda: "HEAD"
+						r2 = urlopen(req2, timeout=2, context=_ssl_context) if _ssl_context else urlopen(req2, timeout=2)
+						if r2.getcode() == 200:
+							return {"topic": topic2, "title": title2, "web_url": "", "uhd_url": candidate, "timestamp": ts2, "season": None, "episode": None}
+					except Exception:
+						pass
+				return None
 
-            def _head_check(args):
-                topic2, title2, url2, ts2 = args
-                for suffix in _HDR_SUFFIXES:
-                    candidate = _re.sub(r"_\d+k_p\d+v\d+\.mp4$", suffix, url2)
-                    if candidate == url2:
-                        continue
-                    try:
-                        req2 = Request(candidate)
-                        req2.get_method = lambda: "HEAD"
-                        r2 = urlopen(req2, timeout=2, context=_ssl_context) if _ssl_context else urlopen(req2, timeout=2)
-                        if r2.getcode() == 200:
-                            return {"topic": topic2, "title": title2, "web_url": "", "uhd_url": candidate, "timestamp": ts2,
-                                    "season": None, "episode": None}
-                    except Exception:
-                        pass
-                return None
+			hc_results = [None] * len(extra_candidates)
 
-            hc_results = [None] * len(extra_candidates)
+			def _hc_worker(args):
+				idx2, cand = args
+				hc_results[idx2] = _head_check(cand)
+			hc_threads = []
+			for i, cand in enumerate(extra_candidates):
+				t = Thread(target=_hc_worker, args=((i, cand),))
+				t.daemon = True
+				hc_threads.append(t)
+			for batch_start in range(0, len(hc_threads), 15):
+				batch = hc_threads[batch_start:batch_start + 15]
+				for t in batch:
+					t.start()
+				for t in batch:
+					t.join()
+			verified.extend(v for v in hc_results if v)
+		_log("refresh_uhd_static: nach Phase 2 (%d Extra-Themen): %d Episoden gesamt" % (len(extra), len(verified)))
 
-            def _hc_worker(args):
-                idx2, cand = args
-                hc_results[idx2] = _head_check(cand)
-            hc_threads = []
-            for i, cand in enumerate(extra_candidates):
-                t = _thr.Thread(target=_hc_worker, args=((i, cand),))
-                t.daemon = True
-                hc_threads.append(t)
-            for batch_start in range(0, len(hc_threads), 15):
-                batch = hc_threads[batch_start:batch_start + 15]
-                for t in batch:
-                    t.start()
-                for t in batch:
-                    t.join()
-            verified.extend(v for v in hc_results if v)
-        _log("refresh_uhd_static: nach Phase 2 (%d Extra-Themen): %d Episoden gesamt" % (len(extra), len(verified)))
+		# no_hdr_topics + speichern
+		topics_found = set(item["topic"] for item in verified)
+		no_hdr_topics = sorted(graphql_topics - topics_found - fskBlockedTopics)
+		verified.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
 
-        # no_hdr_topics + speichern
-        topics_found = set(item["topic"] for item in verified)
-        no_hdr_topics = sorted(graphql_topics - topics_found)
-        verified.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
+		# Schutz vor stillem Datenverlust: wenn z.B. die Document-API-Aufrufe
+		# aus irgendeinem Grund auf der Box durchgehend fehlschlagen (jeder
+		# einzelne Fehler wird oben in resolve_uhd_url_via_document_api()
+		# lautlos verschluckt), liefert Phase 1 nichts und es bleiben nur die
+		# Phase-2-Fallback-Themen (_UHD_EXTRA_THEMEN, z.B. "Die Bergretter")
+		# uebrig - eine stark geschrumpfte Liste wuerde dann klaglos die gute
+		# alte Datei ueberschreiben. Bei drastischem Rueckgang stattdessen
+		# abbrechen, ohne zu speichern.
+		if old_count >= 10 and len(verified) < old_count * 0.5:
+			_log("refresh_uhd_static: ABBRUCH - nur %d Episoden (vorher %d), Datei NICHT ueberschrieben" % (len(verified), old_count))
+			return 0, "Nur %d von vorher %d Episoden gefunden - ZDF-API vermutlich gestoert" % (len(verified), old_count)
 
-        # Schutz vor stillem Datenverlust: wenn z.B. die Document-API-Aufrufe
-        # aus irgendeinem Grund auf der Box durchgehend fehlschlagen (jeder
-        # einzelne Fehler wird oben in resolve_uhd_url_via_document_api()
-        # lautlos verschluckt), liefert Phase 1 nichts und es bleiben nur die
-        # Phase-2-Fallback-Themen (_UHD_EXTRA_THEMEN, z.B. "Die Bergretter")
-        # uebrig - eine stark geschrumpfte Liste wuerde dann klaglos die gute
-        # alte Datei ueberschreiben. Bei drastischem Rueckgang stattdessen
-        # abbrechen, ohne zu speichern.
-        if old_count >= 10 and len(verified) < old_count * 0.5:
-            _log("refresh_uhd_static: ABBRUCH - nur %d Episoden (vorher %d), Datei NICHT ueberschrieben" %
-                 (len(verified), old_count))
-            return 0, "Nur %d von vorher %d Episoden gefunden - ZDF-API vermutlich gestoert" % (len(verified), old_count)
+		# Python 2: alle Strings zu unicode normalisieren, sonst schlägt json.dump fehl
+		def _to_u(obj):
+			if isinstance(obj, bytes):
+				return obj.decode("utf-8", "replace")
+			elif isinstance(obj, dict):
+				return {_to_u(k): _to_u(v) for k, v in obj.items()}
+			elif isinstance(obj, list):
+				return [_to_u(i) for i in obj]
+			return obj
 
-        # Python 2: alle Strings zu unicode normalisieren, sonst schlägt json.dump fehl
-        def _to_u(obj):
-            if isinstance(obj, bytes):
-                return obj.decode("utf-8", "replace")
-            elif isinstance(obj, dict):
-                return {_to_u(k): _to_u(v) for k, v in obj.items()}
-            elif isinstance(obj, list):
-                return [_to_u(i) for i in obj]
-            return obj
+		output = _to_u({"episodes": verified, "no_hdr_topics": no_hdr_topics})
+		json_bytes = json.dumps(output, indent=2, ensure_ascii=False)
+		if not isinstance(json_bytes, bytes):
+			json_bytes = json_bytes.encode("utf-8")
+		with open(_UHD_STATIC_PATH, "wb") as f:
+			f.write(json_bytes)
 
-        output = _to_u({"episodes": verified, "no_hdr_topics": no_hdr_topics})
-        json_bytes = json.dumps(output, indent=2, ensure_ascii=False)
-        if not isinstance(json_bytes, bytes):
-            json_bytes = json_bytes.encode("utf-8")
-        with open(_UHD_STATIC_PATH, "wb") as f:
-            f.write(json_bytes)
-
-        global _UHD_STATIC_DATA
-        _UHD_STATIC_DATA = None
-        _log("refresh_uhd_static: %d Episoden gespeichert" % len(verified))
-        return len(verified), None
-    except Exception as e:
-        _log("refresh_uhd_static: Fehler - " + str(e))
-        return 0, str(e)
+		global _UHD_STATIC_DATA
+		_UHD_STATIC_DATA = None
+		_log("refresh_uhd_static: %d Episoden gespeichert" % len(verified))
+		return len(verified), None
+	except Exception as e:
+		_log("refresh_uhd_static: Fehler - " + str(e))
+		return 0, str(e)
