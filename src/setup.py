@@ -11,6 +11,6 @@ setup(name='enigma2-plugin-extensions-OeMediathek',
       description='Enigma2-Plugin zum Streamen der öffentlich-rechtlichen Mediatheken',
       package_dir={pkg: 'OeMediathek'},
       packages=[pkg],
-      package_data={pkg: ['logos/*.png', 'logos/defaults/*.png', '*.png', '*.mp4', '*.json', 'meta.xml', 'locale/*/LC_MESSAGES/*.mo']},
+      package_data={pkg: ['logos/*.png', '*.png', '*.mp4', '*.json', 'meta.xml', 'locale/*/LC_MESSAGES/*.mo']},
       cmdclass=setup_translate.cmdclass,  # for translation
       )
