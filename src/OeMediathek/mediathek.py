@@ -429,7 +429,6 @@ def _mvw_query(channel=None, size=100, offset=0, search_term=None, min_duration=
 		if not programFilter.isVisible(title, topic, desc, ch, duration) or (category and not categoryHelper.belongs(category, title)):
 			continue
 
-
 		if duration > 0:
 			m, s = divmod(duration, 60)
 			h, m = divmod(m, 60)
