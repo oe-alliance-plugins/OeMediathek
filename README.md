@@ -1,54 +1,103 @@
 
 
-# <p align="center">OeMediathek Plugin for Enigma2 (E²) ![GitHub repo size](https://img.shields.io/github/repo-size/oe-alliance-plugins/OeMediathek.svg)</p>
+# <p align="center">OeMediathek Plugin for Enigma2 (E²)</p>
 
-Enigma2-Plugin zum Streamen der öffentlich-rechtlichen Mediatheken
-
-Inhalte aller deutschen öffentlich-rechtlichen Sender stehen über die gemeinsame Suche zur Verfügung. Folgende Sender haben zusätzlich eine eigene Mediathek-Ansicht: ARD, ZDF, Arte, 3sat, NDR, WDR, BR, MDR, HR, SWR, RBB, SR, ZDFinfo, ZDFneo, KiKA, Phoenix, Radio Bremen, funk, ARD alpha, ONE, tagesschau24, DW
-
-
-
-## Github status
-[![Build](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/buildbot.yml/badge.svg)](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/buildbot.yml)
-[![Lint Status](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/pylint.yml/badge.svg)](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/pylint.yml)
-[![Ruff Status](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/ruff.yml/badge.svg)](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/ruff.yml)
-[![Build Status](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/compile.yml/badge.svg)](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/compile.yml)
-[![AUTOTAG](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/autotag.yml/badge.svg)](https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/autotag.yml)
-
-
-[![Plugin Version](https://img.shields.io/github/v/tag/oe-alliance-plugins/OeMediathek?label=Latest%20Version&color=darkviolet)](https://github.com/oe-alliance-plugins/OeMediathek/tags)
-[![Latest Release](https://img.shields.io/github/release-date/oe-alliance-plugins/OeMediathek?label=From&color=darkviolet)](https://github.com/oe-alliance-plugins/OeMediathek/releases/latest)
-[![Github last commit](https://img.shields.io/github/last-commit/oe-alliance-plugins/OeMediathek)](https://github.com/oe-alliance-plugins/OeMediathek)
-[![GitHub Activity](https://img.shields.io/github/commit-activity/y/oe-alliance-plugins/OeMediathek.svg?label=commits)](https://github.com/oe-alliance-plugins/OeMediathek/commits)
-[![GitHub Activity](https://img.shields.io/github/commit-activity/m/oe-alliance-plugins/OeMediathek.svg?label=commits)](https://github.com/oe-alliance-plugins/OeMediathek/commits)
-
-## SonarCloud status
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=bugs)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=code_smells)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Duplicated Lines (%)](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=duplicated_lines_density)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
-
-[![SonarQube Cloud](https://sonarcloud.io/images/project_badges/sonarcloud-light.svg)](https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek)
+<p align="center">
+  <a href="https://github.com/oe-alliance-plugins/OeMediathek"><img alt="Repository size" src="https://img.shields.io/github/repo-size/oe-alliance-plugins/OeMediathek.svg"></a>
+  <a href="https://visitorbadge.io/status?path=https://github.com/oe-alliance-plugins/OeMediathek"><img alt="Views" src="https://api.visitorbadge.io/api/visitors?path=https://github.com/oe-alliance-plugins/OeMediathek&label=Views&countColor=blue&style=flat"></a>
+  <a href="https://visitorbadge.io/status?path=https://github.com/oe-alliance-plugins/OeMediathek"><img alt="Visitors today" src="https://api.visitorbadge.io/api/daily?path=https://github.com/oe-alliance-plugins/OeMediathek&label=Visitors%20Today&countColor=blue&style=flat"></a>
+</p>
 
 ---
 
-### 🙏 Credits
+### 📦 Overview
 
-**👨‍💻 Author:**
+Access to the media libraries of the German, Austrian and Swiss public broadcasters (German)
 
-- original Idea and Created by <a href="https://github.com/boingbasti/e2-oe-mediathek">**boingbasti**</a>
+**Key features**
+- **Channels:** own view for ARD, ZDF, Arte, 3sat, NDR, WDR, BR, MDR, HR, SWR, rbb, SR, ZDFinfo, ZDFneo, KiKA, Phoenix, Radio Bremen, funk, ARD alpha, ONE, tagesschau24, DW, ORF and SRF
+- **Categories:** movies, series and documentaries of all channels
+- **Filter:** audio description, sign language, trailers and language of the programs (MENU in the lists)
+- **Search:** finds programs of all channels, also the running or a coming program from the EPG
+- **Live:** live streams and live events, switch with CH+/-
+- **ZDF UHD:** programs in UHD and HDR
+- **Favorites:** for programs and single episodes, with watched marks
+- **Lists:** picture of the selected program, optional MiniTV
+- **Last played:** the last 100 programs
+- **Resume:** optional, continues a program at the last position
+- **Download:** queue in the background, up to three at the same time, optional with subtitles, picture, `.meta` and `.txt`
+- **LCD4linux:** the picture of the selected or running program is available as `/tmp/cover/bild.jpg`, the channel logo for live streams
 
-**Special Thanks**
-- All contributors and testers
-- Open source community
-- Enigma2 developers
+Package: `enigma2-plugin-extensions-oemediathek`
 
 ---
 
+<div align="center">
+<table>
+  <tr>
+    <td><b>🏗️ Build</b></td>
+    <td>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/buildbot.yml"><img alt="Build" src="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/buildbot.yml/badge.svg"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/compile.yml"><img alt="Compile" src="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/compile.yml/badge.svg"></a>
+      <br>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/pylint.yml"><img alt="Lint" src="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/pylint.yml/badge.svg"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/ruff.yml"><img alt="Ruff" src="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/ruff.yml/badge.svg"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/autotag.yml"><img alt="Autotag" src="https://github.com/oe-alliance-plugins/OeMediathek/actions/workflows/autotag.yml/badge.svg"></a>
+    </td>
+  </tr>
+  <tr>
+    <td><b>🔍 Code quality</b></td>
+    <td>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Quality Gate" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=alert_status"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Reliability" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=reliability_rating"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Security" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=security_rating"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Maintainability" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=sqale_rating"></a>
+      <br>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Bugs" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=bugs"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Vulnerabilities" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=vulnerabilities"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Code smells" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=code_smells"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Duplicated lines" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=duplicated_lines_density"></a>
+      <a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="Lines of code" src="https://sonarcloud.io/api/project_badges/measure?project=oe-alliance-plugins_OeMediathek&metric=ncloc"></a>
+    </td>
+  </tr>
+  <tr>
+    <td><b>📦 Releases</b></td>
+    <td>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/tags"><img alt="Latest version" src="https://img.shields.io/github/v/tag/oe-alliance-plugins/OeMediathek?label=Latest%20version&color=darkviolet"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/releases/latest"><img alt="Release date" src="https://img.shields.io/github/release-date/oe-alliance-plugins/OeMediathek?label=From&color=darkviolet"></a>
+    </td>
+  </tr>
+  <tr>
+    <td><b>📈 Activity</b></td>
+    <td>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/commits"><img alt="Last commit" src="https://img.shields.io/github/last-commit/oe-alliance-plugins/OeMediathek"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/commits"><img alt="Commits per year" src="https://img.shields.io/github/commit-activity/y/oe-alliance-plugins/OeMediathek.svg?label=commits%2Fyear"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/commits"><img alt="Commits per month" src="https://img.shields.io/github/commit-activity/m/oe-alliance-plugins/OeMediathek.svg?label=commits%2Fmonth"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/oe-alliance-plugins/OeMediathek?style=flat"></a>
+    </td>
+  </tr>
+  <tr>
+    <td><b>🤝 Community</b></td>
+    <td>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/oe-alliance-plugins/OeMediathek?style=flat"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/forks"><img alt="Forks" src="https://img.shields.io/github/forks/oe-alliance-plugins/OeMediathek?style=flat"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/issues"><img alt="Issues" src="https://img.shields.io/github/issues/oe-alliance-plugins/OeMediathek?color=blue&style=flat"></a>
+      <a href="https://github.com/oe-alliance-plugins/OeMediathek/pulls"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat"></a>
+    </td>
+  </tr>
+  <tr>
+    <td><b>🧾 Project</b></td>
+    <td>
+      <a href="LICENSE.txt"><img alt="License GPLv3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
+      <img alt="Platform Enigma2" src="https://img.shields.io/badge/Platform-Enigma2-orange.svg">
+      <a href="https://python.org"><img alt="Python 3" src="https://img.shields.io/badge/Python-3.x-darkviolet.svg?style=flat"></a>
+    </td>
+  </tr>
+</table>
+<a href="https://sonarcloud.io/summary/new_code?id=oe-alliance-plugins_OeMediathek"><img alt="SonarQube Cloud" src="https://sonarcloud.io/images/project_badges/sonarcloud-light.svg"></a>
+</div>
+
+---
 
 ### 📜 License Information [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
@@ -57,6 +106,18 @@ This is free software; you can redistribute it and/or modify it under the terms 
 This plugin is released under GPLv3. See [LICENSE](https://www.gnu.org/licenses/gpl-3.0.html#license-text) for full details.
 
 <img width="120" height="58" alt="GPLv3_Logo svg" src="https://github.com/user-attachments/assets/67d32b0a-2a44-4fa9-a972-202daf28808e" />
+
+---
+
+### 🙏 Credits
+
+**🧑‍💻 Author**
+- Original idea and created by [**boingbasti**](https://github.com/boingbasti/e2-oe-mediathek)
+
+**Special thanks**
+- All contributors and testers
+- Open source community
+- Enigma2 developers
 
 ---
 
@@ -87,36 +148,13 @@ Enjoy and help us improve it today. :)
 The project author is not responsible for how this software is used by others. It is not intended to be used for accessing or distributing copyrighted materials without authorization.
 Users are solely responsible for determining the legality of their actions.
 
-This repository has no control over the streams, links, or the legality of the content provided by the different hosts (including all mirror sites). It is the end user's responsibility to ensure the legal use of these streams, and we strongly recommend verifying that the content complies with all applicable laws, including copyright laws and regulations of your countrys jurisdiction before use.
+This repository has no control over the streams, links, or the legality of the content provided by the different hosts (including all mirror sites). It is the end user's responsibility to ensure the legal use of these streams, and we strongly recommend verifying that the content complies with all applicable laws, including copyright laws and regulations of your country's jurisdiction before use.
 
 ---
 
-### AI Policy
+### 🤝 Contributing Details
 
-"AI" herein refers to generative AI tools like large language models (LLMs) that can generate, edit, and review software code, create and manipulate images, or generate human-like communication.
-
-#### Responsibility
-- You are responsible for any code you submit, regardless of whether it was manually written or generated by AI
-- You must understand and be able to explain the code you submit as well as the existing related code
-- In explaining your contribution, do not use AI to automatically generate descriptions
-- You must disclose whether AI has been used to assist in the development of your pull request
-
-#### Code Quality
-- Contributors are expected to submit code that meets projects standards and coding style
-- We will reject pull requests that we deem being "AI slop"
-- Do not waste developers' time by submitting code that is fully or mostly generated by AI, and doesn't meet our standards
-
-#### Copyright
-- Contributors license their code under the same license when it is included into version control repository. That means contributors must own the copyright of any code submitted.
-- Code generated by AI may infringe on copyright and it is the submitter's responsibility to not infringe. We reserve the right to reject any pull requests, AI generated or not, where the copyright is in question.
-
-#### Communication
-- When interacting with developers (forum, discussions, issues, pull requests, etc.) do not use AI to speak for you.
-- Human-to-human communication is essential for an open source community to thrive.
-
-#### AI Agents
-- The use of an AI agent that writes code and then submits a pull request autonomously is not permitted.
-- A human must check any generated code and submit a pull request according to the 'Responsibility' section above.
+For detailed contributing guidelines including testing procedures and AI policy, please see [CONTRIBUTING.md](https://github.com/oe-alliance-plugins/.github/blob/main/docs/CONTRIBUTING.md).
 
 ---
 

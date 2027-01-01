@@ -2,7 +2,7 @@
 """
 Download-Manager Screen fuer OeMediathek.
 Zeigt den laufenden Download und die Warteschlange an.
-Wird aus plugin.py geoeffnet; greift auf die globalen Queue-Variablen zu.
+Wird aus ui.py geoeffnet; greift auf die globalen Queue-Variablen zu.
 """
 
 from time import time
@@ -14,6 +14,7 @@ from Components.Label import Label
 from Screens.Screen import Screen
 from Tools.Conversions import NumberScaler
 
+from .display import layoutHelper
 from .downloader import format_size
 
 try:
@@ -48,53 +49,56 @@ def _b(s):
 class OeMediathekDownloadManagerScreen(Screen):
 	if IS_FHD:
 		skin = """
-		<screen name="OeMediathekDownloadManagerScreen" position="360,200" size="1200,730" flags="wfNoBorder">
-			<eLabel position="0,0" size="1200,730" backgroundColor="#33000000" zPosition="-6" />
+		<screen name="OeMediathekDownloadManagerScreen" position="360,184" size="1200,762" flags="wfNoBorder">
+			<eLabel position="0,0" size="1200,762" backgroundColor="#33000000" zPosition="-6" />
 			<widget name="title_label"   position="40,30"  size="1120,60"  font="Regular;36" halign="center" foregroundColor="#FFFFFF" transparent="1" />
 			<eLabel position="40,110" size="1120,2" backgroundColor="#44FFFFFF" zPosition="1" />
 			<widget name="active_head"   position="40,128" size="1120,40"  font="Regular;28" halign="left"   foregroundColor="#AAAAAA" transparent="1" />
-			<widget name="active_label"  position="40,175" size="1120,100" font="Regular;34" halign="left" valign="top" foregroundColor="#FFFFFF" transparent="1" />
-			<widget name="progress_label" position="40,285" size="1120,44" font="Regular;30" halign="left"   foregroundColor="#00BFFF" transparent="1" />
-			<eLabel position="40,345" size="1120,2" backgroundColor="#44FFFFFF" zPosition="1" />
-			<widget name="queue_head"    position="40,363" size="1120,40"  font="Regular;28" halign="left"   foregroundColor="#AAAAAA" transparent="1" />
-			<widget name="queue_label"   position="40,410" size="1120,240" font="Regular;28" halign="left" valign="top" foregroundColor="#CCCCCC" transparent="1" />
-			<eLabel position="40,667" size="8,40" backgroundColor="#CC0000" zPosition="2" />
-			<widget name="hint_red"      position="56,660"  size="280,50" font="Regular;30" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
-			<eLabel position="340,667" size="8,40" backgroundColor="#00A000" zPosition="2" />
-			<widget name="hint_green"    position="356,660" size="300,50"  font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
-			<eLabel position="670,667" size="8,40" backgroundColor="#FFD700" zPosition="2" />
-			<widget name="hint_yellow"   position="686,660" size="300,50"  font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
-			<widget name="hint_exit"     position="1000,660" size="160,50" font="Regular;22" halign="right" valign="center" foregroundColor="#AAAAAA" transparent="1" />
+			<widget name="active_label"  position="40,175" size="1120,132" font="Regular;34" halign="left" valign="top" foregroundColor="#FFFFFF" transparent="1" />
+			<widget name="progress_label" position="40,317" size="1120,44" font="Regular;30" halign="left"   foregroundColor="#00BFFF" transparent="1" />
+			<eLabel position="40,377" size="1120,2" backgroundColor="#44FFFFFF" zPosition="1" />
+			<widget name="queue_head"    position="40,395" size="1120,40"  font="Regular;28" halign="left"   foregroundColor="#AAAAAA" transparent="1" />
+			<widget name="queue_label"   position="40,442" size="1120,240" font="Regular;28" halign="left" valign="top" foregroundColor="#CCCCCC" transparent="1" />
+			<eLabel position="40,699" size="8,40" backgroundColor="#CC0000" zPosition="2" />
+			<widget name="hint_red"      position="56,692"  size="280,50" font="Regular;30" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
+			<eLabel position="340,699" size="8,40" backgroundColor="#00A000" zPosition="2" />
+			<widget name="hint_green"    position="356,692" size="300,50"  font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
+			<eLabel position="670,699" size="8,40" backgroundColor="#FFD700" zPosition="2" />
+			<widget name="hint_yellow"   position="686,692" size="300,50"  font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
+			<widget name="hint_exit"     position="1000,692" size="160,50" font="Regular;22" halign="right" valign="center" foregroundColor="#AAAAAA" transparent="1" />
 		</screen>"""
 	else:
 		skin = """
-		<screen name="OeMediathekDownloadManagerScreen" position="240,133" size="800,500" flags="wfNoBorder">
-			<eLabel position="0,0" size="800,500" backgroundColor="#33000000" zPosition="-6" />
+		<screen name="OeMediathekDownloadManagerScreen" position="240,123" size="800,520" flags="wfNoBorder">
+			<eLabel position="0,0" size="800,520" backgroundColor="#33000000" zPosition="-6" />
 			<widget name="title_label"   position="27,20"  size="746,40"  font="Regular;24" halign="center" foregroundColor="#FFFFFF" transparent="1" />
 			<eLabel position="27,72" size="746,2" backgroundColor="#44FFFFFF" zPosition="1" />
 			<widget name="active_head"   position="27,82"  size="746,28"  font="Regular;19" halign="left"   foregroundColor="#AAAAAA" transparent="1" />
-			<widget name="active_label"  position="27,115" size="746,68"  font="Regular;22" halign="left" valign="top" foregroundColor="#FFFFFF" transparent="1" />
-			<widget name="progress_label" position="27,190" size="746,30"  font="Regular;20" halign="left"   foregroundColor="#00BFFF" transparent="1" />
-			<eLabel position="27,230" size="746,2" backgroundColor="#44FFFFFF" zPosition="1" />
-			<widget name="queue_head"    position="27,240" size="746,28"  font="Regular;19" halign="left"   foregroundColor="#AAAAAA" transparent="1" />
-			<widget name="queue_label"   position="27,273" size="746,160" font="Regular;19" halign="left" valign="top" foregroundColor="#CCCCCC" transparent="1" />
-			<eLabel position="27,455" size="5,27" backgroundColor="#CC0000" zPosition="2" />
-			<widget name="hint_red"      position="38,452"  size="190,33" font="Regular;18" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
-			<eLabel position="225,455" size="5,27" backgroundColor="#00A000" zPosition="2" />
-			<widget name="hint_green"    position="236,452" size="210,33"  font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
-			<eLabel position="450,455" size="5,27" backgroundColor="#FFD700" zPosition="2" />
-			<widget name="hint_yellow"   position="461,452" size="190,33"  font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
-			<widget name="hint_exit"     position="660,452" size="113,33" font="Regular;14" halign="right" valign="center" foregroundColor="#AAAAAA" transparent="1" />
+			<widget name="active_label"  position="27,115" size="746,88"  font="Regular;22" halign="left" valign="top" foregroundColor="#FFFFFF" transparent="1" />
+			<widget name="progress_label" position="27,210" size="746,30"  font="Regular;20" halign="left"   foregroundColor="#00BFFF" transparent="1" />
+			<eLabel position="27,250" size="746,2" backgroundColor="#44FFFFFF" zPosition="1" />
+			<widget name="queue_head"    position="27,260" size="746,28"  font="Regular;19" halign="left"   foregroundColor="#AAAAAA" transparent="1" />
+			<widget name="queue_label"   position="27,293" size="746,160" font="Regular;19" halign="left" valign="top" foregroundColor="#CCCCCC" transparent="1" />
+			<eLabel position="27,475" size="5,27" backgroundColor="#CC0000" zPosition="2" />
+			<widget name="hint_red"      position="38,472"  size="190,33" font="Regular;18" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
+			<eLabel position="225,475" size="5,27" backgroundColor="#00A000" zPosition="2" />
+			<widget name="hint_green"    position="236,472" size="210,33"  font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
+			<eLabel position="450,475" size="5,27" backgroundColor="#FFD700" zPosition="2" />
+			<widget name="hint_yellow"   position="461,472" size="190,33"  font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" transparent="1" />
+			<widget name="hint_exit"     position="660,472" size="113,33" font="Regular;14" halign="right" valign="center" foregroundColor="#AAAAAA" transparent="1" />
 		</screen>"""
 
-	def __init__(self, session, active_downloader_ref, queue_ref, cancel_all_fn, cancel_current_fn, status_fn=None, retry_now_fn=None):
+	def __init__(self, session, active_downloaders_ref, queue_ref, cancel_all_fn, cancel_current_fn, cancelChoices, picker, status_fn=None, retry_now_fn=None):
+		self.skin = layoutHelper.skin(self.skin)
 		Screen.__init__(self, session)
 
-		# Referenzen auf die globalen Objekte/Funktionen aus plugin.py
-		self._get_active = active_downloader_ref
+		# Referenzen auf die globalen Objekte/Funktionen aus ui.py
+		self._get_active = active_downloaders_ref
 		self._get_queue = queue_ref
 		self._cancel_all_fn = cancel_all_fn
 		self._cancel_current_fn = cancel_current_fn
+		self.cancelChoices = cancelChoices
+		self.picker = picker
 		self._status_fn = status_fn
 		self._retry_now_fn = retry_now_fn
 
@@ -140,9 +144,9 @@ class OeMediathekDownloadManagerScreen(Screen):
 			pass
 
 	def _oem_rate(self, downloaded, active=None):
-		"""Reset the speed estimate when a download changes or restarts."""
+		"""Reset the speed estimate when a download changes or restarts. active: list of the running downloads"""
 		now = time()
-		if active is not self.rateActive:
+		if active != self.rateActive:
 			self.rateActive = active
 			self._oem_rate_bytes, self._oem_rate_time = downloaded, now
 			self._oem_rate_bps = 0.0
@@ -163,7 +167,7 @@ class OeMediathekDownloadManagerScreen(Screen):
 	def _oem_queue_summary(self, queue):
 		"""Baut die Kopfzeile der Warteschlange: Anzahl + Gesamtgroesse aller
 		Eintraege, deren Groesse bereits ermittelt wurde (siehe
-		_oem_queue_size_probe in plugin.py); unbekannte Groessen (v.a.
+		_oem_queue_size_probe in ui.py); unbekannte Groessen (v.a.
 		HLS/m3u8) werden separat ausgewiesen statt geschaetzt."""
 		known_total = 0
 		unknown = 0
@@ -186,6 +190,31 @@ class OeMediathekDownloadManagerScreen(Screen):
 			total_text += " + %d unbekannt" % unknown
 		return "%d Datei(en) | Gesamt: %s" % (len(queue), total_text)
 
+	def getProgress(self, download, rate=""):
+		"""Only reads from the download, which runs in another thread."""
+		done, total = download._downloaded, download._total
+		segmentsDone, segments = getattr(download, "_segs_done", 0), getattr(download, "_total_segs", 0)
+		if download._converting:
+			text = "Konvertiere zu TS ..."
+		elif getattr(download, "_muxing", False):
+			text = "Verbinde Video & Audio ..."
+		elif download.subtitleMuxing:
+			text = "Untertitel werden eingebettet ..."
+		elif segments > 0:
+			text = f"{segmentsDone * 100 // segments}% ({format_size(done)}){rate}"
+		elif total > 0:
+			text = f"{done * 100 // total}% von {format_size(total)}{rate}"
+		elif done > 0:
+			text = f"{format_size(done)} heruntergeladen{rate}"
+		else:
+			text = "Starte ..."
+		return text
+
+	def getShortLine(self, download):
+		"""One line for each download: it must not wrap."""
+		line = f"{self.getProgress(download)}  |  {_b(download.title)}"
+		return f"{line[:57]}..." if len(line) > 60 else line
+
 	def _poll(self):
 		try:
 			active = self._get_active()
@@ -207,42 +236,19 @@ class OeMediathekDownloadManagerScreen(Screen):
 				self["queue_head"].setText(_b("Warteschlange:  |  %s%s" % (queue_summary, suffix)))
 				self["hint_yellow"].setText(_b(""))
 
-			if active is None:
+			self["active_head"].setText(f"Laufende Downloads: {len(active)}" if len(active) > 1 else "Laufender Download:")
+			self["hint_red"].setText("Einen abbrechen" if len(self.cancelChoices()) > 1 else "Aktuellen abbrechen")
+			if not active:
 				self["active_label"].setText(_b("Kein aktiver Download"))
 				self["progress_label"].setText(_b(""))
 			else:
-				title = _b(active.title)
-				self["active_label"].setText(title)
-
-				# Fortschritt aus dem Downloader lesen (thread-safe: nur lesen)
-				try:
-					converting = getattr(active, "_converting", False)
-					muxing = getattr(active, "_muxing", False)
-					subtitleMuxing = getattr(active, "subtitleMuxing", False)
-					if converting:
-						self["progress_label"].setText(_b("Konvertiere zu TS ..."))
-					elif muxing:
-						self["progress_label"].setText(_b("Verbinde Video & Audio ..."))
-					elif subtitleMuxing:
-						self["progress_label"].setText(_b("Untertitel werden eingebettet ..."))
-					else:
-						dl_bytes = active._downloaded if hasattr(active, "_downloaded") else 0
-						total = active._total if hasattr(active, "_total") else 0
-						segs_done = getattr(active, "_segs_done", 0)
-						total_segs = getattr(active, "_total_segs", 0)
-						rate = self._oem_rate(dl_bytes, active)
-						if total_segs > 0:
-							pct = int(segs_done * 100 / total_segs)
-							self["progress_label"].setText(_b("%d%% (%s)%s" % (pct, format_size(dl_bytes), rate)))
-						elif total > 0:
-							pct = int(dl_bytes * 100 / total)
-							self["progress_label"].setText(_b("%d%% von %s%s" % (pct, format_size(total), rate)))
-						elif dl_bytes > 0:
-							self["progress_label"].setText(_b("%s heruntergeladen%s" % (format_size(dl_bytes), rate)))
-						else:
-							self["progress_label"].setText(_b("Starte ..."))
-				except Exception:
-					self["progress_label"].setText(_b(""))
+				rate = self._oem_rate(sum(x._downloaded for x in active), active)
+				if len(active) == 1:
+					self["active_label"].setText(_b(active[0].title))
+					self["progress_label"].setText(self.getProgress(active[0], rate))
+				else:
+					self["active_label"].setText("\n".join(self.getShortLine(x) for x in active))
+					self["progress_label"].setText(f"Zusammen{rate}")
 
 			if not queue:
 				self["queue_label"].setText(_b("(leer)"))
@@ -270,13 +276,18 @@ class OeMediathekDownloadManagerScreen(Screen):
 			pass
 
 	def _cancel_current(self):
-		has_queued = bool(self._get_queue())
-		try:
-			self._cancel_current_fn()
-		except Exception:
-			pass
-		if not has_queued:
-			self.close()
+		def chosen(download):
+			if download is not None:
+				self._cancel_current_fn(download)
+
+		choices = self.cancelChoices()
+		if len(choices) > 1:
+			self.session.openWithCallback(chosen, self.picker, title="Welchen Download abbrechen?", choices=choices)
+		else:
+			hasQueued = bool(self._get_queue())
+			chosen(choices[0][1] if choices else None)
+			if not hasQueued:
+				self.close()
 
 	def _cancel_all(self):
 		try:

@@ -111,6 +111,30 @@ def save_settings(settings):
         pass
 
 
+OPTION_DEFAULTS = {"list_pictures": True, "mini_tv": False, "resume": False, "download_picture": False}
+
+
+def getOption(name):
+	return bool(load_settings().get(name, OPTION_DEFAULTS[name]))
+
+
+def toggleOption(name):
+	settings = load_settings()
+	settings[name] = not getOption(name)
+	save_settings(settings)
+
+
+def getParallelDownloads():
+	value = load_settings().get("parallel_downloads")
+	return next((x for x in (1, 2, 3) if x == value), 1)
+
+
+def setParallelDownloads(value):
+	settings = load_settings()
+	settings["parallel_downloads"] = value
+	save_settings(settings)
+
+
 def get_save_dir():
     return load_settings().get("save_dir", DEFAULT_SAVE_DIR)
 
@@ -770,7 +794,7 @@ hlsHelper = HlsHelper()
 class Downloader(object):
 	CHUNK_SIZE = 256 * 1024
 
-	def __init__(self, url, title, topic=None, description=None, duration=None, target_dir=None, on_progress=None, on_done=None, on_error=None, subtitleUrl=None):
+	def __init__(self, url, title, topic=None, description=None, duration=None, target_dir=None, on_progress=None, on_done=None, on_error=None, subtitleUrl=None, usedNames=()):
 		# ORF _episodes: Q-Varianten gesperrt, QXA funktioniert
 		url = _to_text(url)
 		if "apasfiis.sf.apa.at" in url and "_episodes" in url:
@@ -800,7 +824,8 @@ class Downloader(object):
 		base, ext = splitext(filename)
 		candidate = join(save_dir, filename)
 		counter = 1
-		while exists(candidate):
+		# usedNames: names without extension of the running downloads, their files may not exist yet.
+		while exists(candidate) or splitext(candidate)[0] in usedNames:
 			candidate = join(save_dir, "%s_%d%s" % (base, counter, ext))
 			counter += 1
 		self.filepath = candidate
@@ -1302,7 +1327,10 @@ class Downloader(object):
 					write_meta(self.filepath, self.title, self.description, self.duration)
 				_log("Fertig: %s" % self.title)
 				if self.on_done:
-					self.on_done(self.filepath)
+					try:
+						self.on_done(self.filepath)
+					except Exception as error:  # Otherwise the complete file would be deleted below.
+						_log(f"Fehler nach dem Download: {self.title} — {error}")
 
 		except Exception as e:
 			_log("Fehler: %s — %s" % (self.title, str(e)))
