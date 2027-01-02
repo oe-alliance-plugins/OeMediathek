@@ -3,9 +3,11 @@
 
 from functools import partial
 from io import open as ioOpen
+from json import load
 from os import listdir, makedirs, remove
 from os.path import dirname, exists, isdir, join, splitext
-from re import search, sub
+from re import IGNORECASE, search, sub
+from sys import modules
 from threading import RLock, Thread, Timer
 from time import localtime, strftime, time
 from urllib.error import HTTPError
@@ -18,6 +20,7 @@ from enigma import eEPGCache, eServiceReference, eTimer, getDesktop
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Components.ScrollLabel import ScrollLabel
+from Components.Sources.StaticText import StaticText
 from Screens.MessageBox import MessageBox as _MessageBox
 from Screens.Screen import Screen
 from Screens.VirtualKeyBoard import VirtualKeyBoard
@@ -345,102 +348,92 @@ LIVE_EVENT_GROUPS = [
 ]
 
 LIVE_STREAM_GROUPS = [
-    # (Gruppenname, [(Anzeigename, URL), ...]) — alphabetisch nach Gruppenname
-    ("3sat", [
-        ("3sat", "https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8"),
-    ]),
-    ("ARD Das Erste", [
-        ("Das Erste (DE)", "https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8"),
-        ("Das Erste (International)", "https://daserste-live.ard-mcdn.de/daserste/live/hls/int/master.m3u8"),
-    ]),
-    ("ARD alpha", [
-        ("ARD alpha (DE)", "https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8"),
-        ("ARD alpha (International)", "https://mcdn.br.de/br/fs/ard_alpha/hls/int/master.m3u8"),
-    ]),
-    ("Arte", [
-        ("Arte (Deutsch)", "https://arteliveext.akamaized.net/hls/live/2030993/artelive_de/index.m3u8"),
-        ("Arte (Français)", "https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8"),
-    ]),
-    ("BR", [
-        ("BR Süd (DE)", "https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8"),
-        ("BR Süd (International)", "https://mcdn.br.de/br/fs/bfs_sued/hls/int/master.m3u8"),
-        ("BR Nord", "https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8"),
-    ]),
-    ("DW", [
-        ("DW", "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"),
-        ("DW+", "https://dwamdstream110.akamaized.net/hls/live/2017971/dwstream110/index.m3u8"),
-    ]),
-    ("HR", [
-        ("HR", "https://hr-live.ard-mcdn.de/hr/live/hls/de/master.m3u8"),
-    ]),
-    ("KiKA", [
-        ("KiKA", "https://kika-live.ard-mcdn.de/kika/live/hls/de/master.m3u8"),
-    ]),
-    ("MDR", [
-        ("MDR", "https://mdr-live.ard-mcdn.de/mdr/live/hls/de/master.m3u8"),
-        ("MDR Sachsen", "https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8"),
-        ("MDR Sachsen-Anhalt", "https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8"),
-        ("MDR Thüringen", "https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8"),
-    ]),
-    ("NDR", [
-        ("NDR Niedersachsen", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8"),
-        ("NDR Hamburg", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8"),
-        ("NDR Mecklenburg-Vorpommern", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8"),
-        ("NDR Schleswig-Holstein", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8"),
-    ]),
-    ("ONE", [
-        ("ONE", "https://mcdn-one.ard.de/ardone/hls/master.m3u8"),
-    ]),
-    # ORF III ist laut offizieller ORF-API (is_drm_protected=false) unverschluesselt,
-    # anders als ORF1/ORF2/ORF Sport+/ORF Kids (DRM). Funktioniert nur mit AT-IP (Geoblock).
-    ("ORF III", [
-        ("ORF III", "https://orf3.mdn.ors.at/orf/orf3/qxa/manifest.m3u8"),
-    ]),
-    ("PHOENIX", [
-        ("PHOENIX", "https://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8"),
-    ]),
-    ("RBB", [
-        ("RBB Berlin", "https://rbb-live.ard-mcdn.de/rbb/berlin/hls/de/master.m3u8"),
-        ("RBB Brandenburg", "https://rbb-live.ard-mcdn.de/rbb/brandenburg/hls/de/master.m3u8"),
-    ]),
-    ("Radio Bremen TV", [
-        ("Radio Bremen TV", "https://rbhlslive.akamaized.net/hls/live/2020435/rbfs/master.m3u8"),
-    ]),
-    ("SR", [
-        ("SR", "https://sr-live.ard-mcdn.de/sr/live/hls/de/master.m3u8"),
-    ]),
-    ("SWR", [
-        ("SWR Baden-Württemberg", "https://mcdn.swr.de/swr/swrbwd/master.m3u8"),
-        ("SWR Rheinland-Pfalz", "https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8"),
-    ]),
-    ("WDR", [
-        ("WDR", "https://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"),
-    ]),
-    ("WDR Lokalzeit", [
-        ("WDR Lokalzeit Aachen", "https://wdr-live.ard-mcdn.de/wdr/aachen/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Bielefeld", "https://wdr-live.ard-mcdn.de/wdr/bielefeld/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Bonn", "https://wdr-live.ard-mcdn.de/wdr/bonn/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Dortmund", "https://wdr-live.ard-mcdn.de/wdr/dortmund/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Düsseldorf", "https://wdr-live.ard-mcdn.de/wdr/duesseldorf/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Duisburg", "https://wdr-live.ard-mcdn.de/wdr/duisburg/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Essen", "https://wdr-live.ard-mcdn.de/wdr/essen/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Köln", "https://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Münsterland", "https://wdr-live.ard-mcdn.de/wdr/muensterland/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Siegen", "https://wdr-live.ard-mcdn.de/wdr/siegen/hls/de/master.m3u8"),
-        ("WDR Lokalzeit Wuppertal", "https://wdr-live.ard-mcdn.de/wdr/wuppertal/hls/de/master.m3u8"),
-    ]),
-    ("ZDF", [
-        ("ZDF", "https://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8"),
-    ]),
-    ("ZDFinfo", [
-        ("ZDFinfo", "https://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8"),
-    ]),
-    ("ZDFneo", [
-        ("ZDFneo", "https://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8"),
-    ]),
-    ("tagesschau24", [
-        ("tagesschau24", "https://tagesschau-live.ard-mcdn.de/tagesschau/live/hls/de/master.m3u8"),
-    ]),
+	# (Gruppenname, [(Anzeigename, URL), ...]) — alphabetisch nach Gruppenname
+	("3sat", [
+		("3sat", "https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8"),
+	]),
+	("ARD Das Erste", [
+		("Das Erste (DE)", "https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8"),
+		("Das Erste (International)", "https://daserste-live.ard-mcdn.de/daserste/live/hls/int/master.m3u8"),
+	]),
+	("Arte", [
+		("Arte (Deutsch)", "https://arteliveext.akamaized.net/hls/live/2030993/artelive_de/index.m3u8"),
+		("Arte (Français)", "https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8"),
+	]),
+	("BR", [
+		("BR Süd (DE)", "https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8"),
+		("BR Süd (International)", "https://mcdn.br.de/br/fs/bfs_sued/hls/int/master.m3u8"),
+		("BR Nord", "https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8"),
+	]),
+	("DW", [
+		("DW", "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"),
+		("DW+", "https://dwamdstream110.akamaized.net/hls/live/2017971/dwstream110/index.m3u8"),
+	]),
+	("HR", [
+		("HR", "https://hr-live.ard-mcdn.de/hr/live/hls/de/master.m3u8"),
+	]),
+	("info", [
+		("info", "https://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8"),
+	]),
+	("KiKA", [
+		("KiKA", "https://kika-live.ard-mcdn.de/kika/live/hls/de/master.m3u8"),
+	]),
+	("MDR", [
+		("MDR", "https://mdr-live.ard-mcdn.de/mdr/live/hls/de/master.m3u8"),
+		("MDR Sachsen", "https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8"),
+		("MDR Sachsen-Anhalt", "https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8"),
+		("MDR Thüringen", "https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8"),
+	]),
+	("NDR", [
+		("NDR Niedersachsen", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8"),
+		("NDR Hamburg", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8"),
+		("NDR Mecklenburg-Vorpommern", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8"),
+		("NDR Schleswig-Holstein", "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8"),
+	]),
+	("neo", [
+		("neo", "https://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8"),
+	]),
+	# ORF III ist laut offizieller ORF-API (is_drm_protected=false) unverschluesselt,
+	# anders als ORF1/ORF2/ORF Sport+/ORF Kids (DRM). Funktioniert nur mit AT-IP (Geoblock).
+	("ORF III", [
+		("ORF III", "https://orf3.mdn.ors.at/orf/orf3/qxa/manifest.m3u8"),
+	]),
+	("PHOENIX", [
+		("PHOENIX", "https://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8"),
+	]),
+	("RBB", [
+		("RBB Berlin", "https://rbb-live.ard-mcdn.de/rbb/berlin/hls/de/master.m3u8"),
+		("RBB Brandenburg", "https://rbb-live.ard-mcdn.de/rbb/brandenburg/hls/de/master.m3u8"),
+	]),
+	("Radio Bremen TV", [
+		("Radio Bremen TV", "https://rbhlslive.akamaized.net/hls/live/2020435/rbfs/master.m3u8"),
+	]),
+	("SR", [
+		("SR", "https://sr-live.ard-mcdn.de/sr/live/hls/de/master.m3u8"),
+	]),
+	("SWR", [
+		("SWR Baden-Württemberg", "https://mcdn.swr.de/swr/swrbwd/master.m3u8"),
+		("SWR Rheinland-Pfalz", "https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8"),
+	]),
+	("WDR", [
+		("WDR", "https://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"),
+	]),
+	("WDR Lokalzeit", [
+		("WDR Lokalzeit Aachen", "https://wdr-live.ard-mcdn.de/wdr/aachen/hls/de/master.m3u8"),
+		("WDR Lokalzeit Bielefeld", "https://wdr-live.ard-mcdn.de/wdr/bielefeld/hls/de/master.m3u8"),
+		("WDR Lokalzeit Bonn", "https://wdr-live.ard-mcdn.de/wdr/bonn/hls/de/master.m3u8"),
+		("WDR Lokalzeit Dortmund", "https://wdr-live.ard-mcdn.de/wdr/dortmund/hls/de/master.m3u8"),
+		("WDR Lokalzeit Düsseldorf", "https://wdr-live.ard-mcdn.de/wdr/duesseldorf/hls/de/master.m3u8"),
+		("WDR Lokalzeit Duisburg", "https://wdr-live.ard-mcdn.de/wdr/duisburg/hls/de/master.m3u8"),
+		("WDR Lokalzeit Essen", "https://wdr-live.ard-mcdn.de/wdr/essen/hls/de/master.m3u8"),
+		("WDR Lokalzeit Köln", "https://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"),
+		("WDR Lokalzeit Münsterland", "https://wdr-live.ard-mcdn.de/wdr/muensterland/hls/de/master.m3u8"),
+		("WDR Lokalzeit Siegen", "https://wdr-live.ard-mcdn.de/wdr/siegen/hls/de/master.m3u8"),
+		("WDR Lokalzeit Wuppertal", "https://wdr-live.ard-mcdn.de/wdr/wuppertal/hls/de/master.m3u8"),
+	]),
+	("ZDF", [
+		("ZDF", "https://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8"),
+	]),
 ]
 
 _LIVESTREAMS = "livestreams"  # Sentinel fuer SOURCES-Weiche
@@ -765,6 +758,56 @@ def _effective_season(item):
         title = str(title)
     season, _episode = _parse_season_episode(title)
     return season
+
+
+class TmdbHelper:
+	"""Use the optional TMDb plugin already loaded by Enigma2."""
+
+	def getSearch(self):
+		openSearch = getattr(modules.get("Plugins.Extensions.tmdb.plugin"), "open_search", None)
+		return openSearch if callable(openSearch) else None
+
+	def query(self, name, channel=""):
+		text = _u(name).strip()
+		if channel:
+			prefix = f"{channelHelper.displayName(channel)}: "
+			if text.startswith(prefix):
+				text = text[len(prefix):]
+		clean = sub(r"(\s*\([^()]*\))+\s*$", "", text)
+		clean = sub(r"\s\W\s+\w*film\b,.*$", "", clean, flags=IGNORECASE)
+		clean = sub(r"\W+(mit\s+)?(Audiodeskription|Geb\w+rdensprache)\s*$", "", clean, flags=IGNORECASE)
+		clean = sub(r"^\s*(Trailer|\w*film):\s+", "", clean, flags=IGNORECASE).strip()
+		return clean or text
+
+	def episodeChoices(self, item):
+		channel = item.get("channel")
+		title = self.query(item.get("title"), channel)
+		show = self.query(item.get("group"), channel)
+		film = (f"TMDb Film: {title}", ("tmdb", title))
+		series = (f"TMDb Sendung: {show}", ("tmdb", show))
+		if not show or show == title:
+			choices = [film] if title else []
+		elif not title or _effective_season(item) is not None:
+			choices = [series]
+		elif search(r"\b(spiel|fernseh|kurz)?filme?\b", show, IGNORECASE):
+			choices = [film]
+		else:
+			choices = [series, film]
+		return choices
+
+	def open(self, session, query):
+		openSearch = self.getSearch()
+		if openSearch and query:
+			try:
+				openSearch(session, query, "")
+				return True
+			except Exception as error:
+				# Keep failures of the external plugin inside the MENU callback.
+				_log(f"TMDb search failed: {error}")
+		return False
+
+
+tmdbHelper = TmdbHelper()
 
 
 class DownloadHelper:
@@ -2689,29 +2732,26 @@ def _check_stream_status(url, callback):
 # Live-Streams/Live-Events: A-Z/User-Sortierung der Gruppen
 # ------------------------------------------------------------------
 def _load_group_state(order_file, groups):
-    """Gespeicherten Ansichtsmodus + User-Reihenfolge laden.
-    Gibt (mode, order_liste_oder_None) zurueck. mode ist 'az' oder 'user'."""
-    try:
-        if not exists(order_file):
-            return "az", None
-        import json as _json
-        with ioOpen(order_file, "r", encoding="utf-8") as f:
-            data = _json.load(f)
-        mode = data.get("mode", "az") if isinstance(data, dict) else "az"
-        order = data.get("order", []) if isinstance(data, dict) else []
-        name_to_group = {g[0]: g for g in groups}
-        reordered = []
-        for name in order:
-            if name in name_to_group:
-                reordered.append(name_to_group[name])
-        existing = set(order)
-        for g in groups:
-            if g[0] not in existing:
-                reordered.append(g)
-        return mode, (reordered or None)
-    except Exception as e:
-        _log("Live-Zustand laden Fehler: " + str(e))
-        return "az", None
+	"""Keep renamed live channels in their saved positions and append new ones."""
+	if not exists(order_file):
+		return "az", None
+	try:
+		with ioOpen(order_file, encoding="utf-8") as file:
+			data = load(file)
+		mode = data.get("mode", "az") if isinstance(data, dict) else "az"
+		order = data.get("order", []) if isinstance(data, dict) else []
+		renamed = {"ZDFinfo": "info", "ZDFneo": "neo"} if groups is LIVE_STREAM_GROUPS else {}
+		remaining = {x[0]: x for x in groups}
+		reordered = []
+		for name in order:
+			group = remaining.pop(renamed.get(name, name), None)
+			if group:
+				reordered.append(group)
+		reordered.extend(remaining.values())
+		return mode, reordered or None
+	except (OSError, TypeError, ValueError) as error:
+		_log(f"Live-Zustand laden Fehler: {error}")
+		return "az", None
 
 
 def _save_group_state(order_file, mode, groups):
@@ -3568,8 +3608,8 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 				'<widget name="hint_yellow" position="826,960" size="292,100" font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
 				'<eLabel position="1158,980" size="8,60" backgroundColor="#1A0044DD" zPosition="2"/>'
 				'<widget name="hint_blue" position="1176,960" size="242,100" font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
-				'<widget name="hint_info" position="1468,960" size="220,100" font="Regular;26" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
-				'<widget name="hint_page" position="1698,960" size="172,100" font="Regular;32" halign="right" valign="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
+				'<widget name="hint_info" position="1440,960" size="190,100" font="Regular;26" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
+				'<widget name="hint_page" position="1635,960" size="235,100" font="Regular;32" halign="right" valign="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
 				'</screen>'
 			)
 		else:
@@ -3596,8 +3636,8 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 				'<widget name="hint_yellow" position="548,634" size="195,60" font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
 				'<eLabel position="772,649" size="5,30" backgroundColor="#1A0044DD" zPosition="2"/>'
 				'<widget name="hint_blue" position="781,634" size="161,60" font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
-				'<widget name="hint_info" position="978,634" size="147,60" font="Regular;17" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
-				'<widget name="hint_page" position="1132,634" size="118,60" font="Regular;21" halign="right" valign="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
+				'<widget name="hint_info" position="960,634" size="125,60" font="Regular;17" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
+				'<widget name="hint_page" position="1090,634" size="160,60" font="Regular;21" halign="right" valign="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
 				'</screen>'
 			)
 
@@ -3744,13 +3784,6 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 			},
 			-1,
 		)
-		# Eigene ActionMap fuer MenuActions: KEY_MENU ist in diesem Screen
-		# bisher ungenutzt, "menu" (Make-Flag) ist auf VTi UND OpenATV im
-		# selben Kontext definiert, kein Kollisionsrisiko mit den obigen
-		# Kontexten. Bewusst nicht per Lang-Druck einer Farbtaste geloest
-		# (siehe Commit-Historie) - Break/Long-Events feuern plattform-
-		# abhaengig in unterschiedlicher Reihenfolge/zusaetzlich, MENU als
-		# eigene Taste mit reinem Make-Event ist deutlich robuster.
 		self["actions_menu"] = ActionMap(
 			["MenuActions"],
 			{
@@ -4151,7 +4184,6 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 				self._fav_update_hints()
 				self._update_blue_hint()
 
-		self["hint_info"].setText(_b(""))
 		self._update_page_hint()
 		pos = self.cur_group_idx if restore_pos and self.cur_group_idx is not None else 0
 		scroll = self.cur_group_scroll if restore_pos and self.cur_group_idx is not None else None
@@ -4444,7 +4476,7 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 		self["status_label"].setText(_b("%d Sendungen" % len(items)))
 		self["sort_label"].setText(_b("A-Z" if self._ep_sort_mode == "title" else "nach Uhrzeit"))
 		self["hint_red"].setText(_b("Download"))
-		self._set_hint_menu("MENU = Sammel-Download")
+		self._set_hint_menu(self.episodeMenuHint())
 		self["hint_yellow"].setText(_b("Suche (Server)"))
 		self["hint_blue"].setText(_b("Favorit"))
 		self["hint_page"].setText(_b(""))
@@ -4510,7 +4542,7 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 		# Favoriten haben ohnehin schon alle lokalen Folgen geladen (bis zu 500)
 		if self.source_name != "Meine Favoriten":
 			self["status_label"].setText("Lade alle Folgen ...")
-
+		self["hint_info"].setText("")
 		self._set_list([])
 
 		self["description_text"].setText(_b(""))
@@ -4649,7 +4681,7 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 		self["sort_label"].setText(_b(_ep_sort_lbl))
 
 		self["hint_red"].setText(_b("Download"))
-		self._set_hint_menu("MENU = Sammel-Download")
+		self._set_hint_menu(self.episodeMenuHint())
 		if self.source_name != "Meine Favoriten":
 			self["hint_yellow"].setText("Suche (Server)")
 		else:
@@ -4951,21 +4983,57 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 			t.start(1000, True)
 			self._cancel_recheck_timer = t
 
+	def episodeMenuHint(self):
+		return "MENU = Optionen" if tmdbHelper.getSearch() else "MENU = Sammel-Download"
+
+	def tmdbGroupQuery(self):
+		query = ""
+		if self.mode == MODE_GROUPS and not self._fav_sort_mode and tmdbHelper.getSearch():
+			index = self._get_list_index()
+			if index is not None:
+				index -= self._sv_sn_offset()
+				if 0 <= index < len(self.groups_filtered):
+					name = _u(self.groups_filtered[index][0])
+					if not name.startswith(">> "):
+						query = tmdbHelper.query(name, self.getGroupChannel(index))
+		return query
+
+	def openTmdb(self, query):
+		if not tmdbHelper.open(self.session, query):
+			self._show_toast("TMDb-Suche nicht möglich", added=False)
+
 	def on_download_menu(self):
-		"""Choose all, one season, or only marked episodes for a bulk download. In the other lists: the filter."""
+		"""Keep filters and bulk downloads available alongside optional TMDb searches."""
+		if self._fetching or self._fav_sort_mode or self._ep_fav_sort_mode or getattr(self, "_download_menu_open", False):
+			return
+		title = "Optionen"
+		marked = []
 		if self.mode == MODE_GROUPS:
-			self.openFilter()
+			query = self.tmdbGroupQuery()
+			if not query:
+				self.openFilter()
+				return
+			if self.source_name == "Meine Favoriten" or self.force_uhd:
+				self.openTmdb(query)
+				return
+			choices = [("Filter", ("filter", None)), ("TMDb-Infos", ("tmdb", query))]
+		elif self.mode == MODE_EPISODES and self.cur_episodes:
+			seasons = sorted({_effective_season(x) for x in self.cur_episodes} - {None})
+			marked = [x for x in self.cur_episodes if is_watched(x.get("stream_url_hd") or x.get("stream_url_sd") or "")]
+			choices = [(f"Alle Einträge dieser Seite downloaden ({len(self.cur_episodes)})", ("page", None))]
+			for season in seasons:
+				count = sum(1 for x in self.cur_episodes if _effective_season(x) == season)
+				choices.append((f"Staffel {season} downloaden ({count} Folgen)", ("season", season)))
+			if marked:
+				choices.append((f"Nur markierte Folgen downloaden ({len(marked)})", ("marked", None)))
+			index = self._get_list_index()
+			queries = []
+			if tmdbHelper.getSearch() and index is not None and 0 <= index < len(self.cur_episodes):
+				queries = tmdbHelper.episodeChoices(self.cur_episodes[index])
+			choices.extend(queries)
+			title = "Optionen" if queries else "Download-Optionen"
+		else:
 			return
-		if self.mode != MODE_EPISODES or not self.cur_episodes or getattr(self, "_download_menu_open", False):
-			return
-		seasons = sorted({_effective_season(x) for x in self.cur_episodes} - {None})
-		marked = [x for x in self.cur_episodes if is_watched(x.get("stream_url_hd") or x.get("stream_url_sd") or "")]
-		choices = [(f"Alle Einträge dieser Seite downloaden ({len(self.cur_episodes)})", ("page", None))]
-		for season in seasons:
-			count = sum(1 for x in self.cur_episodes if _effective_season(x) == season)
-			choices.append((f"Staffel {season} downloaden ({count} Folgen)", ("season", season)))
-		if marked:
-			choices.append((f"Nur markierte Folgen downloaden ({len(marked)})", ("marked", None)))
 
 		def selected(result):
 			self._download_menu_open = False
@@ -4978,9 +5046,13 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 				self._do_bulk_download([x for x in self.cur_episodes if _effective_season(x) == value])
 			elif kind == "marked":
 				self._do_bulk_download(marked)
+			elif kind == "filter":
+				self.openFilter()
+			elif kind == "tmdb":
+				self.openTmdb(value)
 
 		self._download_menu_open = True
-		self.session.openWithCallback(selected, OeMediathekPickerScreen, "Download-Optionen", choices)
+		self.session.openWithCallback(selected, OeMediathekPickerScreen, title, choices)
 
 	def _do_bulk_download(self, items):
 		if not items:
@@ -5230,6 +5302,7 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 
 	def _fav_update_hints(self):
 		if self._fav_sort_mode:
+			self["hint_info"].setText("")
 			self["hint_red"].setText(_b("Fertig"))
 			self._set_hint_menu("")
 			self["hint_green"].setText(_b("Rückgängig"))
@@ -5587,6 +5660,8 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 			pass
 
 	def _update_red_hint(self):
+		if self.mode == MODE_GROUPS:
+			self["hint_info"].setText("MENU\nTMDb-Infos" if self.tmdbGroupQuery() else "")
 		if self._ep_fav_sort_mode:
 			# Waehrend des Episoden-Favoriten-Sortiermodus verwaltet
 			# _ep_fav_update_hints() Rot ("Fertig") selbst - _render_list()
@@ -5602,12 +5677,12 @@ class OeMediathekScreen(ListPictureMixin, LcdIconSummaryMixin, Screen):
 					url = _episode_stream_url(item, prefer_720p=(get_download_quality() == "720p"))
 					if url and _is_download_pending(url):
 						self["hint_red"].setText(_b("Download abbrechen"))
-						self._set_hint_menu("MENU = Sammel-Download")
+						self._set_hint_menu(self.episodeMenuHint())
 						return
 			except Exception:
 				pass
 			self["hint_red"].setText(_b("Download"))
-			self._set_hint_menu("MENU = Sammel-Download")
+			self._set_hint_menu(self.episodeMenuHint())
 		elif self.source_name == "Meine Favoriten":
 			self._set_hint_menu("")
 			if self._fav_sort_mode:
@@ -6242,6 +6317,7 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 				'<widget name="hint_green" position="435,960" size="260,100" font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
 				'<eLabel position="810,980" size="8,60" backgroundColor="#1A0000AA" zPosition="2"/>'
 				'<widget name="hint_blue" position="828,960" size="230,100" font="Regular;32" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
+				'<widget source="key_menu" render="Label" position="1100,960" size="560,100" font="Regular;28" horizontalAlignment="left" verticalAlignment="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
 				'<widget name="hint_page" position="1698,960" size="172,100" font="Regular;32" halign="right" valign="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
 				'</screen>'
 			)
@@ -6263,6 +6339,7 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 				'<widget name="hint_green" position="279,634" size="175,60" font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
 				'<eLabel position="462,649" size="5,30" backgroundColor="#1A0000AA" zPosition="2"/>'
 				'<widget name="hint_blue" position="471,634" size="155,60" font="Regular;21" halign="left" valign="center" foregroundColor="#CCCCCC" backgroundColor="#1A000000" transparent="1"/>'
+				'<widget source="key_menu" render="Label" position="660,634" size="450,60" font="Regular;18" horizontalAlignment="left" verticalAlignment="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
 				'<widget name="hint_page" position="1132,634" size="118,60" font="Regular;21" halign="right" valign="center" foregroundColor="#888888" backgroundColor="#1A000000" transparent="1"/>'
 				'</screen>'
 			)
@@ -6294,19 +6371,21 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 		self["title_label"] = Label(_b("ZDF UHD"))
 		self["status_label"] = Label(_b("Lade..."))
 		self["hint_red"] = Label(_b("Aktualisieren"))
-		self["hint_green"] = Label(_b("A-Z"))
+		self["hint_green"] = Label("Datum > A-Z")
+		self["key_menu"] = StaticText("MENU = TMDb-Infos" if tmdbHelper.getSearch() else "")
 		self["hint_blue"] = Label(_b("Favorit"))
 		self["hint_page"] = Label(_b(""))
 
 		self.onShow.append(self.__on_show)
 
 		self["actions"] = ActionMap(
-			["OkCancelActions", "ColorActions", "DirectionActions", "ListboxActions"],
+			["OkCancelActions", "ColorActions", "DirectionActions", "ListboxActions", "MenuActions"],
 			{
 				"ok": self.key_ok,
 				"cancel": self.key_cancel,
 				"red": self.key_refresh,
 				"green": self.key_sort_az,
+				"menu": self.keyMenu,
 				"blue": self.key_blue,
 				"up": self.key_up,
 				"down": self.key_down,
@@ -6340,6 +6419,7 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 			for topic in get_zdf_uhd_static_topics():
 				if topic not in dyn_titles:
 					shows.append({"title": topic, "static": True})
+			shows = uhdHelper.sortShowsByDate(shows)
 		except Exception:
 			pass
 		from twisted.internet import reactor
@@ -6355,7 +6435,7 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 		self._shows = shows
 		self._shows_orig = list(shows)
 		self._sort_az = False
-		self["hint_green"].setText(_b("A-Z"))
+		self["hint_green"].setText("Datum > A-Z")
 		if err:
 			self["status_label"].setText(_b("Fehler beim Laden"))
 			_log("ZDF UHD Ladefehler: " + str(err))
@@ -6506,11 +6586,11 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 			return
 		self._sort_az = not self._sort_az
 		if self._sort_az:
-			self._shows = sorted(self._shows_orig, key=lambda s: s.get("title", "").lower())
-			self["hint_green"].setText(_b("Original"))
+			self._shows = sorted(self._shows_orig, key=lambda x: _u(x.get("title")).casefold())
+			self["hint_green"].setText("A-Z > Datum")
 		else:
 			self._shows = list(self._shows_orig)
-			self["hint_green"].setText(_b("A-Z"))
+			self["hint_green"].setText("Datum > A-Z")
 		self._set_list([self._show_label(s) for s in self._shows])
 		self._update_hint_page()
 		self._update_dots()
@@ -6526,6 +6606,13 @@ class OeMediathekZdfUhdScreen(LcdIconSummaryMixin, _CustomListMixin, Screen):
 		else:
 			add_favorite(favoriteKey, "ZDF UHD")
 		self._update_dots()
+
+	def keyMenu(self):
+		index = self._get_list_index()
+		if not self._updating and tmdbHelper.getSearch() and index is not None and 0 <= index < len(self._shows):
+			query = tmdbHelper.query(self._shows[index].get("title"))
+			if query and not tmdbHelper.open(self.session, query):
+				self["status_label"].setText("TMDb-Suche nicht möglich")
 
 	def key_cancel(self):
 		self.close()

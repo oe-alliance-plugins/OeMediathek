@@ -17,7 +17,7 @@ class CoverHelper:
 
 	COVER_FILE = "/tmp/cover/bild.jpg"  # Fixed path, LCD4linux shows this file during playback.
 	LOGO_DIR = join(dirname(abspath(__file__)), "logos")
-	LOGO_ALIASES = {"daserste": "ard", "rbtv": "radio_bremen", "sportschau": "ard", "meinefavoriten": "favorites"}
+	LOGO_ALIASES = {"daserste": "ard", "rbtv": "radio_bremen", "sportschau": "ard", "meinefavoriten": "favorites", "info": "zdfinfo", "neo": "zdfneo"}
 	MAX_WIDTH = 768
 	PAGE_LIMIT = 1536 * 1024
 	IMAGE_LIMIT = 10 * 1024 * 1024

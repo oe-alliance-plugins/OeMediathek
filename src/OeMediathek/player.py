@@ -2,7 +2,7 @@
 # player.py
 # Startet einen Stream im angepassten Enigma2-Mediaplayer
 
-from hashlib import md5
+from http.client import HTTPException
 from io import open as ioOpen
 from json import dumps, load
 from os import makedirs
@@ -10,7 +10,7 @@ from os.path import abspath, dirname, exists, isdir, join
 from re import search, sub
 from subprocess import PIPE, Popen, STDOUT
 from threading import Thread
-from time import localtime, strftime, time
+from time import localtime, monotonic, strftime
 from urllib.parse import urljoin as _urljoin
 from urllib.request import Request as _Request, urlopen
 
@@ -311,15 +311,6 @@ def black_background_ref():
     sie zu verdecken."""
     path = _BLACK_BACKGROUND_VIDEO
     return eServiceReference(4097, 0, path)
-
-
-def _tmp_playlist_path(master_url):
-    """Eindeutiger Dateiname pro Stream-URL, damit alte exteplayer3-Versionen
-    (hls_explorer) zwei verschiedene Sender nicht ueber denselben file://-Pfad
-    verwechseln und gecachte Sub-Streams des vorherigen Senders weiterspielen."""
-    url_bytes = master_url.encode("utf-8") if isinstance(master_url, str) else master_url
-    h = md5(url_bytes).hexdigest()[:12]
-    return _TMP_DIR + "/live_" + h + ".m3u8"
 
 
 def _has_serviceapp():
@@ -746,165 +737,135 @@ def _configure_serviceapp_for_live():
 
 
 def _serve_playlist_via_http(content):
-    """Serve an in-memory HLS playlist for a short playback startup window."""
-    try:
-        from http.server import HTTPServer, BaseHTTPRequestHandler
+	"""Serve the in-memory playlist for probes and repeated player requests."""
+	try:
+		# Minimal receiver images can omit the HTTP server module.
+		from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+		data = content.encode("utf-8") if isinstance(content, str) else content
 
-        data = content.encode("utf-8") if isinstance(content, str) else content
+		class PlaylistHandler(BaseHTTPRequestHandler):
+			# ServiceApp may open a probe without sending a request.
+			timeout = 5
 
-        class _Handler(BaseHTTPRequestHandler):
-            def _send_headers(self):
-                self.send_response(200)
-                self.send_header("Content-Type", "application/vnd.apple.mpegurl")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
+			def do_HEAD(self):
+				self.send_response(200)
+				self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+				self.send_header("Content-Length", str(len(data)))
+				self.send_header("Cache-Control", "no-cache")
+				self.end_headers()
 
-            def do_HEAD(self):
-                self._send_headers()
+			def do_GET(self):
+				self.do_HEAD()
+				self.wfile.write(data)
 
-            def do_GET(self):
-                self._send_headers()
-                self.wfile.write(data)
+			def log_message(self, *args):
+				pass
 
-            def log_message(self, *args):
-                pass
+		server = ThreadingHTTPServer(("127.0.0.1", 0), PlaylistHandler)
+	except (ImportError, OSError) as error:
+		_log(f"Playlist server setup failed: {error}")
+		return None
 
-        server = HTTPServer(("127.0.0.1", 0), _Handler)
-        server.timeout = 0.5
-        port = server.server_address[1]
+	# Keep the existing startup window and dedicated server thread for slow players.
+	def serve():
+		with server:
+			server.timeout = 0.5
+			deadline = monotonic() + 120
+			try:
+				while monotonic() < deadline:
+					server.handle_request()
+			except OSError as error:
+				_log(f"Playlist server error: {error}")
 
-        def _serve():
-            deadline = time() + 120
-            try:
-                while time() < deadline:
-                    server.handle_request()
-            except Exception as e:
-                _log("playlist server error: " + _to_text(e))
-            try:
-                server.server_close()
-            except Exception:
-                pass
-
-        thread = Thread(target=_serve)
-        thread.daemon = True
-        thread.start()
-
-        return "http://127.0.0.1:%d/live.m3u8" % port
-    except Exception as e:
-        _log("playlist server setup failed: " + _to_text(e))
-        return None
+	try:
+		Thread(target=serve, daemon=True).start()
+	except RuntimeError as error:
+		server.server_close()
+		_log(f"Playlist server start failed: {error}")
+		return None
+	return f"http://127.0.0.1:{server.server_address[1]}/live.m3u8"
 
 
 def _build_single_quality_playlist(master_url):
-    """
-    Laedt die HLS-Master-Playlist, waehlt die beste Variante und gibt eine
-    modifizierte Playlist zurueck, die nur diese eine Variante enthaelt
-    (kein ABR-Wechsel) aber alle Audio-Tracks behaelt.
-    Bei exteplayer3 >= v181 wird die Playlist per localhost-HTTP bereitgestellt,
-    da file:// nicht unterstuetzt wird. Sonst wird sie nach /tmp/ geschrieben.
-    Gibt master_url zurueck bei Fehler.
-    """
-    _log("build_single_quality_playlist: master_url=" + str(master_url))
-    try:
-        from Plugins.SystemPlugins.ServiceApp.serviceapp_caps import HAS_NATIVE_REFERER as has_new_serviceapp
-    except ImportError:
-        has_new_serviceapp = False
+	"""Serve the best HLS variant and its default audio over loopback HTTP."""
+	# ServiceApp is optional and its capabilities depend on the installed build.
+	try:
+		from Plugins.SystemPlugins.ServiceApp.serviceapp_caps import HAS_NATIVE_REFERER as hasNativeReferer
+	except ImportError:
+		hasNativeReferer = False
 
-    if has_new_serviceapp:
-        _log("build_single_quality_playlist: new serviceapp detected, playing natively")
-        return master_url
+	if hasNativeReferer:
+		_log("build_single_quality_playlist: new serviceapp detected, playing natively")
+		return master_url
 
-    try:
-        req = _Request(master_url)
-        req.add_header('User-Agent', _ORF_USER_AGENT)
-        resp = urlopen(req, timeout=4)
-        try:
-            content = _decode_bytes(resp.read())
-        finally:
-            try:
-                resp.close()
-            except Exception:
-                pass
-        lines = content.splitlines()
+	try:
+		req = _Request(master_url)
+		req.add_header('User-Agent', _ORF_USER_AGENT)
+		with urlopen(req, timeout=4) as response:
+			content = _decode_bytes(response.read())
+		lines = content.splitlines()
 
-        # Beste Variante (hoechste Bandbreite) finden
-        best_bw = -1
-        best_stream_inf = None
-        best_variant = None
+		# Beste Variante (hoechste Bandbreite) finden
+		bestBandwidth = -1
+		bestStreamInfo = None
+		bestVariant = None
 
-        i = 0
-        while i < len(lines):
-            line = lines[i]
-            if line.startswith('#EXT-X-STREAM-INF'):
-                m = search(r'BANDWIDTH=(\d+)', line)
-                bw = int(m.group(1)) if m else 0
-                for j in range(i + 1, len(lines)):
-                    v = lines[j].strip()
-                    if v and not v.startswith('#'):
-                        if bw > best_bw:
-                            best_bw = bw
-                            best_stream_inf = line
-                            best_variant = _urljoin(master_url, v)
-                        break
-            i += 1
+		i = 0
+		while i < len(lines):
+			line = lines[i]
+			if line.startswith('#EXT-X-STREAM-INF'):
+				m = search(r'BANDWIDTH=(\d+)', line)
+				bw = int(m.group(1)) if m else 0
+				for j in range(i + 1, len(lines)):
+					v = lines[j].strip()
+					if v and not v.startswith('#'):
+						if bw > bestBandwidth:
+							bestBandwidth = bw
+							bestStreamInfo = line
+							bestVariant = _urljoin(master_url, v)
+						break
+			i += 1
 
-        if not best_variant:
-            _log("build_single_quality_playlist: kein best_variant gefunden, master_url unveraendert")
-            return master_url
+		if not bestVariant:
+			_log("build_single_quality_playlist: kein bestVariant gefunden, master_url unveraendert")
+			return master_url
 
-        _log("build_single_quality_playlist: best_variant=" + str(best_variant) + " bw=" + str(best_bw))
+		_log(f"build_single_quality_playlist: bestVariant={bestVariant} bw={bestBandwidth}")
 
-        out = ['#EXTM3U', '#EXT-X-VERSION:4', '#EXT-X-INDEPENDENT-SEGMENTS', '']
+		out = ['#EXTM3U', '#EXT-X-VERSION:4', '#EXT-X-INDEPENDENT-SEGMENTS', '']
 
-        # Nur den Default-Audio-Track der passenden Gruppe behalten.
-        # ZDF hat 3 Audio-Tracks (TV Ton, Klare Sprache, Audio-Deskription) plus
-        # eine Backup-CDN-Gruppe — exteplayer3 lädt alle vorab → langer Start.
-        # Lösung: nur TYPE=AUDIO mit passendem GROUP-ID und DEFAULT=YES behalten.
-        audio_group_m = search(r'AUDIO="([^"]+)"', best_stream_inf or '')
-        audio_group = audio_group_m.group(1) if audio_group_m else None
+		# Nur den Default-Audio-Track der passenden Gruppe behalten.
+		# ZDF hat 3 Audio-Tracks (TV Ton, Klare Sprache, Audio-Deskription) plus
+		# eine Backup-CDN-Gruppe — exteplayer3 lädt alle vorab → langer Start.
+		# Lösung: nur TYPE=AUDIO mit passendem GROUP-ID und DEFAULT=YES behalten.
+		audioMatch = search(r'AUDIO="([^"]+)"', bestStreamInfo or '')
+		audioGroup = audioMatch.group(1) if audioMatch else None
 
-        for line in lines:
-            if line.startswith('#EXT-X-MEDIA'):
-                if 'TYPE=AUDIO' not in line:
-                    continue
-                if audio_group and ('GROUP-ID="%s"' % audio_group) not in line:
-                    continue
-                if 'DEFAULT=YES' not in line:
-                    continue
-                line = sub(
-                    r'URI="([^"]+)"',
-                    lambda m: 'URI="' + _urljoin(master_url, m.group(1)) + '"',
-                    line
-                )
-                out.append(line)
+		for line in lines:
+			if line.startswith('#EXT-X-MEDIA'):
+				if 'TYPE=AUDIO' not in line:
+					continue
+				if audioGroup and f'GROUP-ID="{audioGroup}"' not in line:
+					continue
+				if 'DEFAULT=YES' not in line:
+					continue
+				line = sub(
+					r'URI="([^"]+)"',
+					lambda match: f'URI="{_urljoin(master_url, match.group(1))}"',
+					line
+				)
+				out.append(line)
 
-        out.append('')
-        out.append(best_stream_inf)
-        out.append(best_variant)
-        out.append('')
+		out.append('')
+		out.append(bestStreamInfo)
+		out.append(bestVariant)
+		out.append('')
 
-        playlist = "\n".join(out)
-
-        if _has_new_exteplayer3():
-            # v181: file:// funktioniert nicht, stattdessen localhost HTTP
-            http_url = _serve_playlist_via_http(playlist)
-            _log("build_single_quality_playlist: serviere via HTTP " + str(http_url))
-            if http_url:
-                return http_url
-        else:
-            if not isdir(_TMP_DIR):
-                makedirs(_TMP_DIR)
-            tmp_path = _tmp_playlist_path(master_url)
-            playlist_bytes = playlist.encode('utf-8') if not isinstance(playlist, bytes) else playlist
-            with open(tmp_path, 'wb') as f:
-                f.write(playlist_bytes)
-            _log("build_single_quality_playlist: serviere via Datei " + tmp_path)
-            return 'file://' + tmp_path
-
-    except Exception as e:
-        _log("build_single_quality_playlist: Fehler " + str(e) + " -> master_url unveraendert")
-    return master_url
+		# Support for file:// depends on the ffmpeg build, even on older players.
+		return _serve_playlist_via_http("\n".join(out)) or master_url
+	except (HTTPException, OSError, ValueError) as error:
+		_log(f"Could not prepare HLS playlist: {error}")
+	return master_url
 
 
 def _resolve_stream(stream_url, title="ÖR Mediathek", force_player_id=None, is_live=False, autoconfigure_serviceapp=True):

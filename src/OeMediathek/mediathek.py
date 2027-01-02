@@ -6,8 +6,8 @@ import io
 import json
 from json import load, loads
 import os
-from os.path import exists
-import re as _re
+from os.path import dirname, exists, join
+from re import IGNORECASE, compile as reCompile, search, sub
 import threading
 from threading import Thread
 import time
@@ -193,7 +193,7 @@ class CategoryHelper:
 		"documentaries": ("topic", ("Doku", "Dokumentation", "Dokus", "Reportage", "Reportagen"), 1200, "", True)
 	}
 	FOREIGN_WORDS = {"movies": ("Films", "Film", "Películas"), "documentaries": ("reports", "reportages", "reportajes")}  # Arte
-	EPISODE = _re.compile(r"^\s*(?:folge|episode|teil|staffel|kapitel|ausgabe)\b", _re.IGNORECASE)
+	EPISODE = reCompile(r"^\s*(?:folge|episode|teil|staffel|kapitel|ausgabe)\b", IGNORECASE)
 
 	def getPrograms(self, category, offset=0, size=100, search_term=None, min_duration=0, sort_by="timestamp"):
 		if sort_by == "az":
@@ -210,7 +210,7 @@ class CategoryHelper:
 		return self.CATEGORIES[category][2]
 
 	def belongs(self, category, title):
-		return bool(_re.search(self.CATEGORIES[category][3], title))
+		return bool(search(self.CATEGORIES[category][3], title))
 
 	def isSingle(self, category):
 		return bool(category) and self.CATEGORIES[category][4]
@@ -971,36 +971,25 @@ _ZDF_HDR_SUFFIXES = ["_4692k_p72v16.mp4", "_2892k_p71v16.mp4"]
 
 
 def uhd_url_candidate(url):
-    """Gibt den 4K-Kandidaten zurück (nur Regex, kein Netzwerkzugriff). Für Icon-Checks."""
-    if "akamaihd.net" not in url or "/zdf/" not in url:
-        return url
-    return _re.sub(r"_\d+k_p\d+v\d+\.mp4$", "_4692k_p72v16.mp4", url)
+	"""Gibt den 4K-Kandidaten zurück (nur Regex, kein Netzwerkzugriff). Für Icon-Checks."""
+	if "akamaihd.net" not in url or "/zdf/" not in url:
+		return url
+	return sub(r"_\d+k_p\d+v\d+\.mp4$", "_4692k_p72v16.mp4", url)
 
 
 def uhd_url_candidates(url):
-    """Gibt alle HDR-Kandidaten zurück (4K + 1080p HDR), ohne Netzwerkzugriff."""
-    if "akamaihd.net" not in url or "/zdf/" not in url:
-        return [url]
-    return [_re.sub(r"_\d+k_p\d+v\d+\.mp4$", s, url) for s in _ZDF_HDR_SUFFIXES]
+	"""Gibt alle HDR-Kandidaten zurück (4K + 1080p HDR), ohne Netzwerkzugriff."""
+	if "akamaihd.net" not in url or "/zdf/" not in url:
+		return [url]
+	return [sub(r"_\d+k_p\d+v\d+\.mp4$", x, url) for x in _ZDF_HDR_SUFFIXES]
 
 
 def resolve_uhd_url(url):
-    """Prüft per HEAD-Request: 4K UHD zuerst, dann 1080p HDR; Fallback auf Original."""
-    if "akamaihd.net" not in url or "/zdf/" not in url:
-        return url
-    for suffix in _ZDF_HDR_SUFFIXES:
-        candidate = _re.sub(r"_\d+k_p\d+v\d+\.mp4$", suffix, url)
-        if candidate == url:
-            continue
-        try:
-            req = Request(candidate)
-            req.get_method = lambda: "HEAD"
-            resp = urlopen(req, timeout=2, context=_ssl_context) if _ssl_context else urlopen(req, timeout=2)
-            if resp.getcode() == 200:
-                return candidate
-        except Exception:
-            pass
-    return url
+	"""Try 4K and 1080p HDR in order and fall back to the original stream."""
+	for candidate in uhd_url_candidates(url):
+		if candidate != url and uhdHelper.headOk(candidate, timeout=2):
+			return candidate
+	return url
 
 
 def _find_uhd_streams_in(obj):
@@ -1060,11 +1049,27 @@ class UhdHelper:
 	def getCount(self):
 		return len(_load_uhd_static().get("episodes", []))
 
-	def headOk(self, url):
+	def sortShowsByDate(self, shows):
+		"""ZDF omits air dates in the collection but includes YYMMDD in the stream path."""
+		newest = {}
+		for entry in _load_uhd_static()["episodes"]:
+			match = search(r"/\d{2}/\d{2}/(\d{6})_", _s(entry.get("uhd_url")))
+			if match:
+				topic = _s(entry.get("topic"))
+				newest[topic] = max(newest.get(topic, 0), int(match.group(1)))
+
+		def latestDate(show):
+			# New shows without a local entry come first, in collection order.
+			topic = _match_static_topic(show.get("title", ""))
+			return newest.get(topic, 0) if topic else 999999
+
+		return sorted(shows, key=latestDate, reverse=True)
+
+	def headOk(self, url, timeout=5):
 		response = None
 		try:
 			request = Request(_s(url), method="HEAD")
-			response = urlopen(request, timeout=5, context=_ssl_context) if _ssl_context else urlopen(request, timeout=5)
+			response = urlopen(request, timeout=timeout, context=_ssl_context) if _ssl_context else urlopen(request, timeout=timeout)
 			return response.getcode() == 200
 		except Exception:
 			return False
@@ -1093,8 +1098,8 @@ def get_zdf_uhd_topic_episodes(topic, offset=0, size=100, search_term=None, min_
 # ---------------------------------------------------------------------------
 
 _UHD_STATIC_DATA = None
-_UHD_STATIC_PATH = os.path.join(os.path.dirname(__file__), "zdf_uhd_static.json")
-_UHD_EXTRA_THEMEN = ["Die Bergretter"]
+_UHD_STATIC_PATH = join(dirname(__file__), "zdf_uhd_static.json")
+_UHD_EXTRA_THEMEN = ("Die Bergretter", "Der Bergdoktor", "Das Traumschiff", "Dr. Nice", "Iris - Die Wahrheit", "Megacitys")
 
 
 def _load_uhd_static():
@@ -1349,39 +1354,28 @@ def refresh_uhd_static():
 		_log(f"refresh_uhd_static: Document API: {len(verified) - preservedCount} verifiziert, {preservedCount} FSK-Cache erhalten, {_doc_api_fail_count[0]} ohne UHD/HDR-Stream oder Fehler")
 
 		# Phase 2: EXTRA_THEMEN per MVW + HEAD-Check
-		_HDR_SUFFIXES = ["_4692k_p72v16.mp4", "_2892k_p71v16.mp4"]
-		extra = [t for t in _UHD_EXTRA_THEMEN if t not in graphql_topics]
+		extra = [x for x in _UHD_EXTRA_THEMEN if x not in graphql_topics]
 		for topic in extra:
 			mvw_items, _, _ = _mvw_query(channel="ZDF", topic_filter=topic, size=100, programFilter=ProgramFilter())
 			extra_candidates = []
 			seen_urls = set()
 			for item in mvw_items:
-				url_hd = item.get("stream_url_hd", "")
-				if isinstance(url_hd, bytes):
-					url_hd = url_hd.decode("utf-8", "replace")
-				if not url_hd or "akamaihd.net" not in url_hd or url_hd in seen_urls:
+				# MVW sometimes lists only an SD stream even when an HDR variant exists.
+				sourceUrl = _s(item.get("stream_url_hd") or item.get("stream_url_sd"))
+				if "akamaihd.net" not in sourceUrl or sourceUrl in seen_urls:
 					continue
-				seen_urls.add(url_hd)
-				title_b = item.get("title", "")
-				title_s = title_b.decode("utf-8", "replace") if isinstance(title_b, bytes) else title_b
-				if "audiodeskription" in title_s.lower():
+				seen_urls.add(sourceUrl)
+				title = _s(item.get("title"))
+				if "audiodeskription" in title.lower():
 					continue
-				extra_candidates.append((topic, title_s, url_hd, item.get("timestamp", 0)))
+				extra_candidates.append((topic, title, sourceUrl, item.get("timestamp", 0)))
 
 			def _head_check(args):
 				topic2, title2, url2, ts2 = args
-				for suffix in _HDR_SUFFIXES:
-					candidate = _re.sub(r"_\d+k_p\d+v\d+\.mp4$", suffix, url2)
-					if candidate == url2:
-						continue
-					try:
-						req2 = Request(candidate)
-						req2.get_method = lambda: "HEAD"
-						r2 = urlopen(req2, timeout=2, context=_ssl_context) if _ssl_context else urlopen(req2, timeout=2)
-						if r2.getcode() == 200:
-							return {"topic": topic2, "title": title2, "web_url": "", "uhd_url": candidate, "timestamp": ts2, "season": None, "episode": None}
-					except Exception:
-						pass
+				for suffix in _ZDF_HDR_SUFFIXES:
+					candidate = sub(r"_\d+k_p\d+v\d+\.mp4$", suffix, url2)
+					if candidate != url2 and uhdHelper.headOk(candidate, timeout=2):
+						return {"topic": topic2, "title": title2, "web_url": "", "uhd_url": candidate, "timestamp": ts2, "season": None, "episode": None}
 				return None
 
 			hc_results = [None] * len(extra_candidates)

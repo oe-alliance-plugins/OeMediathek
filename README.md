@@ -19,8 +19,9 @@ Access to the media libraries of the German, Austrian and Swiss public broadcast
 - **Categories:** movies, series and documentaries of all channels
 - **Filter:** audio description, sign language, trailers and language of the programs (MENU in the lists)
 - **Search:** finds programs of all channels, also the running or a coming program from the EPG
-- **Live:** live streams and live events, switch with CH+/-
-- **ZDF UHD:** programs in UHD and HDR
+- **Live** offers 20 channel groups and live events. Switch streams with CH+/-.
+- **ZDF UHD** lists shows by their newest episode. Press GREEN to switch between date and A–Z.
+- **TMDb** adds a show or movie search to MENU when the OpenATV TMDb plugin is installed. MENU still offers filters in show lists and bulk downloads in episode lists. In ZDF UHD, MENU opens TMDb directly.
 - **Favorites:** for programs and single episodes, with watched marks
 - **Lists:** picture of the selected program, optional MiniTV
 - **Last played:** the last 100 programs
